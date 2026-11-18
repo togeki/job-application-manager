@@ -1,0 +1,116 @@
+
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>企業情報管理</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            background: #f5f7fa;
+            margin: 0;
+            color: #242b35;
+        }
+        main {
+            max-width: 1000px;
+            margin: 48px auto;
+            padding: 24px;
+            background: white;
+            border-radius: 12px;
+        }
+        .toolbar {
+            display: flex;
+            gap: 12px;
+            margin: 24px 0;
+        }
+        input {
+            padding: 10px;
+            flex: 1;
+        }
+        button, .button {
+            background: #2563eb;
+            color: white;
+            border: 0;
+            padding: 10px 16px;
+            border-radius: 6px;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            padding: 14px;
+            border-bottom: 1px solid #ddd;
+            text-align: left;
+        }
+        .message { color: green; }
+        .error { color: #b91c1c; }
+        .actions { display: flex; gap: 12px; align-items: center; }
+        .actions form { margin: 0; }
+        .danger { background: #b91c1c; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>企業情報管理</h1>
+    <p>応募企業の基本情報を管理します。</p>
+
+    <p class="message" th:if="${successMessage}"
+       th:text="${successMessage}"></p>
+    <p class="error" th:if="${errorMessage}"
+       th:text="${errorMessage}"></p>
+
+    <div class="toolbar">
+        <form th:action="@{/companies}" method="get"
+              style="display:flex;flex:1;gap:8px">
+            <input type="search" name="keyword"
+                   th:value="${keyword}"
+                   placeholder="企業名で検索">
+            <button type="submit">検索</button>
+        </form>
+        <a class="button" th:href="@{/companies/new}">
+            ＋ 新規登録
+        </a>
+    </div>
+
+    <table>
+        <thead>
+        <tr>
+            <th>企業名</th>
+            <th>業種</th>
+            <th>公式サイト</th>
+            <th>操作</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="company : ${companies}">
+            <td th:text="${company.name}"></td>
+            <td th:text="${company.industry}"></td>
+            <td th:text="${company.websiteUrl}"></td>
+            <td>
+                <div class="actions">
+                    <a th:href="@{/companies/{id}/edit(id=${company.id})}">
+                        編集
+                    </a>
+
+                    <form method="post"
+                          th:action="@{/companies/{id}/delete(id=${company.id})}"
+                          onsubmit="return confirm('この企業を削除しますか？');">
+                        <button type="submit" class="danger">
+                            削除
+                        </button>
+                    </form>
+                </div>
+            </td>
+        </tr>
+        <tr th:if="${#lists.isEmpty(companies)}">
+            <td colspan="4">企業情報がありません。</td>
+        </tr>
+        </tbody>
+    </table>
+</main>
+</body>
+</html>

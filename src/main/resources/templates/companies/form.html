@@ -1,0 +1,83 @@
+
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>企業情報登録・編集</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            background: #f5f7fa;
+            color: #242b35;
+        }
+        main {
+            max-width: 600px;
+            margin: 60px auto;
+            background: white;
+            padding: 32px;
+            border-radius: 12px;
+        }
+        label {
+            display: block;
+            font-weight: bold;
+            margin-top: 20px;
+        }
+        input {
+            display: block;
+            width: 100%;
+            box-sizing: border-box;
+            padding: 12px;
+            margin-top: 8px;
+            border: 1px solid #bbb;
+            border-radius: 6px;
+        }
+        button {
+            margin-top: 24px;
+            padding: 12px 20px;
+            color: white;
+            background: #2563eb;
+            border: 0;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        .error { color: #b91c1c; }
+        a { margin-left: 12px; }
+    </style>
+</head>
+<body>
+<main>
+    <h1 th:text="${editing} ? '企業情報編集' : '企業新規登録'"></h1>
+
+    <form method="post"
+          th:object="${companyForm}"
+          th:action="${editing} ? @{/companies/{id}(id=${companyId})} : @{/companies}">
+
+        <div class="error" th:if="${#fields.hasGlobalErrors()}">
+            <p th:each="err : ${#fields.globalErrors()}"
+               th:text="${err.defaultMessage}"></p>
+        </div>
+
+        <label for="name">企業名（必須）</label>
+        <input id="name" type="text" th:field="*{name}"
+               maxlength="200" required>
+        <p class="error" th:errors="*{name}"></p>
+
+        <label for="industry">業種</label>
+        <input id="industry" type="text"
+               th:field="*{industry}" maxlength="100">
+        <p class="error" th:errors="*{industry}"></p>
+
+        <label for="websiteUrl">企業公式サイト</label>
+        <input id="websiteUrl" type="url"
+               th:field="*{websiteUrl}"
+               maxlength="2048"
+               placeholder="https://example.com">
+        <p class="error" th:errors="*{websiteUrl}"></p>
+
+        <button type="submit">保存する</button>
+        <a th:href="@{/companies}">キャンセル</a>
+    </form>
+</main>
+</body>
+</html>
