@@ -1,0 +1,177 @@
+
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>応募情報登録・編集</title>
+
+    <style>
+        body {
+            margin: 0;
+            font-family: sans-serif;
+            background: #f5f7fa;
+            color: #242b35;
+        }
+        main {
+            max-width: 650px;
+            margin: 48px auto;
+            background: white;
+            padding: 32px;
+            border-radius: 12px;
+        }
+        label {
+            display: block;
+            margin-top: 20px;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+        input, select {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            background: white;
+            font-size: 15px;
+        }
+        .required {
+            color: #dc2626;
+            font-size: 13px;
+        }
+        .error {
+            color: #b91c1c;
+            font-size: 14px;
+        }
+        button {
+            background: #2563eb;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        .actions {
+            margin-top: 28px;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+        a {
+            color: #2563eb;
+        }
+    </style>
+</head>
+<body>
+
+<main>
+
+    <h1 th:text="${editing}
+        ? '応募情報編集' : '応募情報新規登録'"></h1>
+
+    <form method="post"
+          th:object="${applicationForm}"
+          th:action="${editing}
+              ? @{/applications/{id}(id=${applicationId})}
+              : @{/applications}">
+
+        <div class="error"
+             th:if="${#fields.hasGlobalErrors()}">
+
+            <p th:each="err : ${#fields.globalErrors()}"
+               th:text="${err.defaultMessage}"></p>
+
+        </div>
+
+        <!-- Company -->
+        <label for="companyId">
+            企業名 <span class="required">*必須</span>
+        </label>
+
+        <select id="companyId" th:field="*{companyId}" required>
+            <option value="">企業を選択してください</option>
+
+            <option th:each="company : ${companies}"
+                    th:value="${company.id}"
+                    th:text="${company.name}">
+            </option>
+        </select>
+
+        <p class="error" th:errors="*{companyId}"></p>
+
+        <!-- Position -->
+        <label for="positionName">
+            応募職種 <span class="required">*必須</span>
+        </label>
+
+        <input id="positionName"
+               type="text"
+               th:field="*{positionName}"
+               maxlength="150"
+               placeholder="例：システムエンジニア"
+               required>
+
+        <p class="error" th:errors="*{positionName}"></p>
+
+        <!-- Recruitment year -->
+        <label for="recruitmentYear">募集年度</label>
+
+        <input id="recruitmentYear"
+               type="number"
+               th:field="*{recruitmentYear}"
+               min="2000"
+               max="2100"
+               placeholder="例：2027">
+
+        <p class="error" th:errors="*{recruitmentYear}"></p>
+
+        <!-- Job posting URL -->
+        <label for="jobPostingUrl">求人情報URL</label>
+
+        <input id="jobPostingUrl"
+               type="url"
+               th:field="*{jobPostingUrl}"
+               maxlength="2048"
+               placeholder="https://example.com/recruit">
+
+        <p class="error" th:errors="*{jobPostingUrl}"></p>
+
+        <!-- Application status -->
+        <label for="status">
+            応募状況 <span class="required">*必須</span>
+        </label>
+
+        <select id="status" th:field="*{status}" required>
+
+            <option th:each="entry : ${statusOptions}"
+                    th:value="${entry.key}"
+                    th:text="${entry.value}">
+            </option>
+
+        </select>
+
+        <p class="error" th:errors="*{status}"></p>
+
+        <!-- Application date -->
+        <label for="appliedAt">応募日</label>
+
+        <input id="appliedAt"
+               type="date"
+               th:field="*{appliedAt}">
+
+        <p class="error" th:errors="*{appliedAt}"></p>
+
+        <!-- Actions -->
+        <div class="actions">
+            <button type="submit">保存する</button>
+
+            <a th:href="@{/applications}">
+                キャンセル
+            </a>
+        </div>
+
+    </form>
+
+</main>
+</body>
+</html>
