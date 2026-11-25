@@ -1,0 +1,229 @@
+
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>選考ステップ管理</title>
+
+    <style>
+        body {
+            margin: 0;
+            background: #f5f7fa;
+            color: #242b35;
+            font-family: sans-serif;
+        }
+
+        main {
+            max-width: 1100px;
+            margin: 48px auto;
+            padding: 28px;
+            background: white;
+            border-radius: 12px;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .subtitle {
+            color: #64748b;
+            margin-top: 8px;
+        }
+
+        .button, button {
+            display: inline-block;
+            padding: 10px 16px;
+            background: #2563eb;
+            color: white;
+            border: 0;
+            border-radius: 6px;
+            text-decoration: none;
+            cursor: pointer;
+        }
+
+        .danger {
+            background: #b91c1c;
+        }
+
+        .table-wrapper {
+            overflow-x: auto;
+            margin-top: 24px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            padding: 14px 12px;
+            border-bottom: 1px solid #e5e7eb;
+            text-align: left;
+            vertical-align: top;
+        }
+
+        th {
+            background: #f8fafc;
+        }
+
+        .actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .actions form {
+            margin: 0;
+        }
+
+        .remarks {
+            max-width: 280px;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .message {
+            color: #15803d;
+        }
+
+        .error {
+            color: #b91c1c;
+        }
+
+        .navigation {
+            margin-top: 28px;
+        }
+
+        a {
+            color: #2563eb;
+        }
+
+        a.button {
+            color: white;
+        }
+    </style>
+</head>
+
+<body>
+<main>
+
+    <div class="header">
+        <div>
+            <h1>選考ステップ管理</h1>
+
+            <h2 th:text="${jobApplication.company.name}">
+                企業名
+            </h2>
+
+            <p class="subtitle"
+               th:text="${jobApplication.positionName}">
+                応募職種
+            </p>
+        </div>
+
+        <a class="button"
+           th:href="@{/applications/{appId}/stages/new(appId=${jobApplication.id})}">
+            ＋ ステップ追加
+        </a>
+    </div>
+
+    <p class="message"
+       th:if="${successMessage}"
+       th:text="${successMessage}">
+    </p>
+
+    <p class="error"
+       th:if="${errorMessage}"
+       th:text="${errorMessage}">
+    </p>
+
+    <div class="table-wrapper">
+        <table>
+            <thead>
+            <tr>
+                <th>順序</th>
+                <th>選考ステップ</th>
+                <th>状況</th>
+                <th>結果確定日時</th>
+                <th>備考</th>
+                <th>操作</th>
+            </tr>
+            </thead>
+
+            <tbody>
+
+            <tr th:each="stage : ${stages}">
+
+                <td th:text="${stage.sortOrder}"></td>
+
+                <td th:text="${stage.stageName}"></td>
+
+                <td th:switch="${stage.status}">
+                    <span th:case="'PENDING'">未実施</span>
+                    <span th:case="'IN_PROGRESS'">進行中</span>
+                    <span th:case="'WAITING_RESULT'">結果待ち</span>
+                    <span th:case="'PASSED'">通過</span>
+                    <span th:case="'FAILED'">不合格</span>
+                    <span th:case="'SKIPPED'">省略</span>
+                    <span th:case="*"
+                          th:text="${stage.status}"></span>
+                </td>
+
+                <td th:text="${stage.resultAt != null
+                    ? stage.resultAt : '-'}">
+                </td>
+
+                <td class="remarks"
+                    th:text="${stage.remarks != null
+                    ? stage.remarks : '-'}">
+                </td>
+
+                <td>
+                    <div class="actions">
+
+                        <a th:href="@{/applications/{appId}/stages/{stageId}/edit(
+                            appId=${jobApplication.id},
+                            stageId=${stage.id})}">
+                            編集
+                        </a>
+
+                        <form method="post"
+                              th:action="@{/applications/{appId}/stages/{stageId}/delete(
+                                  appId=${application.id},
+                                  stageId=${stage.id})}"
+                              onsubmit="return confirm('この選考ステップを削除しますか？');">
+
+                            <button class="danger"
+                                    type="submit">
+                                削除
+                            </button>
+                        </form>
+
+                    </div>
+                </td>
+            </tr>
+
+            <tr th:if="${#lists.isEmpty(stages)}">
+                <td colspan="6">
+                    選考ステップはまだ登録されていません。
+                </td>
+            </tr>
+
+            </tbody>
+        </table>
+    </div>
+
+    <div class="navigation">
+        <a th:href="@{/applications}">
+            ← 応募情報一覧に戻る
+        </a>
+    </div>
+
+</main>
+</body>
+</html>

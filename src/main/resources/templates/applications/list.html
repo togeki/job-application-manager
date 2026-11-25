@@ -154,6 +154,14 @@
                 <td>
                     <div class="actions">
 
+                        <a th:href="@{/applications/{appId}/stages(appId=${app.id})}">
+                            選考管理
+                        </a>
+
+                        <a th:href="@{/applications/{id}/schedules(id=${app.id})}">
+                            日程管理
+                        </a>
+
                         <a th:href="@{/applications/{id}/edit(id=${app.id})}">
                             編集
                         </a>

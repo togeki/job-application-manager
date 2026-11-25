@@ -1,0 +1,296 @@
+
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>日程登録・編集</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: sans-serif;
+            background: #f5f7fa;
+            color: #1e293b;
+        }
+        main {
+            max-width: 680px;
+            margin: 48px auto;
+            padding: 32px;
+            background: white;
+            border-radius: 12px;
+        }
+        label {
+            display: block;
+            font-weight: bold;
+            margin: 20px 0 8px;
+        }
+        input, select {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 11px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 15px;
+        }
+        input[type="checkbox"] {
+            width: auto;
+        }
+        .checkbox-label {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            font-weight: normal;
+        }
+        .time-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        .time-grid[hidden] {
+            display: none;
+        }
+        .subtitle, .hint {
+            color: #64748b;
+        }
+        .hint {
+            font-size: 13px;
+        }
+        .required {
+            color: #dc2626;
+        }
+        .error {
+            color: #b91c1c;
+            font-size: 14px;
+        }
+        .actions {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            margin-top: 28px;
+        }
+        button {
+            padding: 12px 24px;
+            background: #2563eb;
+            color: white;
+            border: 0;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        a {
+            color: #2563eb;
+        }
+    </style>
+</head>
+<body>
+
+<main>
+    <h1 th:text="${editing}
+        ? '日程編集' : '日程新規登録'">
+    </h1>
+
+    <p class="subtitle">
+        <span th:text="${jobApplication.company.name}"></span>
+        /
+        <span th:text="${jobApplication.positionName}"></span>
+    </p>
+
+    <form method="post"
+          th:object="${scheduleForm}"
+          th:action="${editing}
+              ? @{/applications/{appId}/schedules/{id}(
+                    appId=${applicationId}, id=${scheduleId})}
+              : @{/applications/{appId}/schedules(
+                    appId=${applicationId})}">
+
+        <div class="error"
+             th:if="${#fields.hasGlobalErrors()}">
+            <p th:each="err : ${#fields.globalErrors()}"
+               th:text="${err.defaultMessage}"></p>
+        </div>
+
+        <!-- Event title -->
+        <label for="title">
+            日程タイトル <span class="required">*</span>
+        </label>
+
+        <input id="title"
+               type="text"
+               th:field="*{title}"
+               maxlength="200"
+               placeholder="例：一次面接（Web）"
+               required>
+
+        <p class="error" th:errors="*{title}"></p>
+
+        <!-- Event type -->
+        <label for="eventType">
+            日程種別 <span class="required">*</span>
+        </label>
+
+        <select id="eventType"
+                th:field="*{eventType}"
+                required>
+
+            <option th:each="entry : ${eventTypeOptions}"
+                    th:value="${entry.key}"
+                    th:text="${entry.value}">
+            </option>
+        </select>
+
+        <p class="error" th:errors="*{eventType}"></p>
+
+        <!-- Selection stage -->
+        <label for="selectionStageId">
+            関連する選考ステップ
+        </label>
+
+        <select id="selectionStageId"
+                th:field="*{selectionStageId}">
+
+            <option value="">関連なし</option>
+
+            <option th:each="stage : ${stages}"
+                    th:value="${stage.id}"
+                    th:text="${stage.stageName}">
+            </option>
+        </select>
+
+        <p class="hint">
+            面接・試験などの場合に選択してください。
+        </p>
+
+        <p class="error" th:errors="*{selectionStageId}"></p>
+
+        <!-- Event date -->
+        <label for="eventDate">
+            実施日 <span class="required">*</span>
+        </label>
+
+        <input id="eventDate"
+               type="date"
+               th:field="*{eventDate}"
+               required>
+
+        <p class="error" th:errors="*{eventDate}"></p>
+
+        <!-- Date-only checkbox -->
+        <label for="dateOnly" class="checkbox-label">
+            <input id="dateOnly"
+                   type="checkbox"
+                   th:field="*{dateOnly}">
+            時間未定（日付のみ登録）
+        </label>
+
+        <!-- Start and end times -->
+        <div id="timeFields" class="time-grid">
+            <div>
+                <label for="startTime">
+                    開始時刻 <span class="required">*</span>
+                </label>
+
+                <input id="startTime"
+                       type="time"
+                       step="60"
+                       th:field="*{startTime}">
+            </div>
+
+            <div>
+                <label for="endTime">
+                    終了時刻（任意）
+                </label>
+
+                <input id="endTime"
+                       type="time"
+                       step="60"
+                       th:field="*{endTime}">
+            </div>
+        </div>
+
+        <p class="error"
+           th:if="${#fields.hasErrors('startTime')}"
+           th:errors="*{startTime}"></p>
+
+        <p class="error"
+           th:if="${#fields.hasErrors('endTime')}"
+           th:errors="*{endTime}"></p>
+
+        <p class="error"
+           th:if="${#fields.hasErrors('timeInputValid')}"
+           th:errors="*{timeInputValid}"></p>
+
+        <!-- Meeting URL -->
+        <label for="meetingUrl">
+            Web面接・会議URL
+        </label>
+
+        <input id="meetingUrl"
+               type="url"
+               th:field="*{meetingUrl}"
+               maxlength="2048"
+               placeholder="https://meet.google.com/...">
+
+        <p class="error" th:errors="*{meetingUrl}"></p>
+
+        <!-- Location -->
+        <label for="location">
+            場所
+        </label>
+
+        <input id="location"
+               type="text"
+               th:field="*{location}"
+               maxlength="255"
+               placeholder="例：大阪本社 / オンライン">
+
+        <p class="error" th:errors="*{location}"></p>
+
+        <div class="actions">
+            <button type="submit">
+                保存する
+            </button>
+
+            <a th:href="@{/applications/{appId}/schedules(
+                appId=${applicationId})}">
+                キャンセル
+            </a>
+        </div>
+    </form>
+</main>
+
+<script>
+    const dateOnlyCheckbox =
+        document.getElementById("dateOnly");
+
+    const timeFields =
+        document.getElementById("timeFields");
+
+    const startTimeInput =
+        document.getElementById("startTime");
+
+    const endTimeInput =
+        document.getElementById("endTime");
+
+    function updateTimeFields() {
+        const dateOnly = dateOnlyCheckbox.checked;
+
+        if (dateOnly) {
+            startTimeInput.value = "";
+            endTimeInput.value = "";
+        }
+
+        timeFields.hidden = dateOnly;
+
+        startTimeInput.disabled = dateOnly;
+        endTimeInput.disabled = dateOnly;
+
+        startTimeInput.required = !dateOnly;
+    }
+
+    dateOnlyCheckbox.addEventListener(
+        "change", updateTimeFields);
+
+    updateTimeFields();
+</script>
+
+</body>
+</html>

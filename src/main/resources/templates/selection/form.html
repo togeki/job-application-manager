@@ -1,0 +1,220 @@
+
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>選考ステップ登録・編集</title>
+
+    <style>
+        body {
+            margin: 0;
+            background: #f5f7fa;
+            color: #242b35;
+            font-family: sans-serif;
+        }
+
+        main {
+            max-width: 650px;
+            margin: 48px auto;
+            padding: 32px;
+            background: white;
+            border-radius: 12px;
+        }
+
+        label {
+            display: block;
+            margin-top: 20px;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+
+        input, select, textarea {
+            box-sizing: border-box;
+            width: 100%;
+            padding: 12px;
+            font-size: 15px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            background: white;
+        }
+
+        textarea {
+            min-height: 120px;
+            resize: vertical;
+        }
+
+        .required {
+            color: #dc2626;
+            font-size: 13px;
+        }
+
+        .error {
+            color: #b91c1c;
+            font-size: 14px;
+        }
+
+        .hint {
+            color: #64748b;
+            font-size: 13px;
+            margin-top: 6px;
+        }
+
+        .subtitle {
+            color: #64748b;
+        }
+
+        .actions {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            margin-top: 28px;
+        }
+
+        button {
+            padding: 12px 24px;
+            background: #2563eb;
+            color: white;
+            border: 0;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        a {
+            color: #2563eb;
+        }
+    </style>
+</head>
+
+<body>
+<main>
+
+    <h1 th:text="${editing}
+        ? '選考ステップ編集'
+        : '選考ステップ新規登録'">
+    </h1>
+
+    <p class="subtitle">
+        <span th:text="${jobApplication.company.name}"></span>
+        /
+        <span th:text="${jobApplication.positionName}"></span>
+    </p>
+
+    <form method="post"
+          th:object="${stageForm}"
+          th:action="${editing}
+              ? @{/applications/{appId}/stages/{stageId}(
+                  appId=${applicationId},
+                  stageId=${stageId})}
+              : @{/applications/{appId}/stages(
+                  appId=${applicationId})}">
+
+        <!-- Global errors -->
+        <div class="error"
+             th:if="${#fields.hasGlobalErrors()}">
+
+            <p th:each="err : ${#fields.globalErrors()}"
+               th:text="${err.defaultMessage}">
+            </p>
+        </div>
+
+        <!-- Stage name -->
+        <label for="stageName">
+            選考ステップ名
+            <span class="required">*必須</span>
+        </label>
+
+        <input id="stageName"
+               type="text"
+               th:field="*{stageName}"
+               maxlength="100"
+               placeholder="例：一次面接"
+               required>
+
+        <p class="error" th:errors="*{stageName}"></p>
+
+        <!-- Sort order -->
+        <label for="sortOrder">
+            表示順
+            <span class="required">*必須</span>
+        </label>
+
+        <input id="sortOrder"
+               type="number"
+               th:field="*{sortOrder}"
+               min="1"
+               step="1"
+               placeholder="例：10"
+               required>
+
+        <p class="hint">
+            例：書類選考=10、適性検査=20、一次面接=30
+        </p>
+
+        <p class="error" th:errors="*{sortOrder}"></p>
+
+        <!-- Status -->
+        <label for="status">
+            選考状況
+            <span class="required">*必須</span>
+        </label>
+
+        <select id="status" th:field="*{status}" required>
+
+            <option th:each="entry : ${statusOptions}"
+                    th:value="${entry.key}"
+                    th:text="${entry.value}">
+            </option>
+
+        </select>
+
+        <p class="error" th:errors="*{status}"></p>
+
+        <!-- Result date -->
+        <label for="resultAt">
+            結果確定日時
+        </label>
+
+        <input id="resultAt"
+               type="datetime-local"
+               step="60"
+               th:field="*{resultAt}">
+
+        <p class="hint">
+            結果がまだ出ていない場合は空欄で構いません。
+        </p>
+
+        <p class="error" th:errors="*{resultAt}"></p>
+
+        <!-- Remarks -->
+        <label for="remarks">
+            備考
+        </label>
+
+        <textarea id="remarks"
+                  th:field="*{remarks}"
+                  maxlength="10000"
+                  placeholder="面接内容、筆記試験の内容、結果通知など">
+        </textarea>
+
+        <p class="error" th:errors="*{remarks}"></p>
+
+        <!-- Buttons -->
+        <div class="actions">
+
+            <button type="submit">
+                保存する
+            </button>
+
+            <a th:href="@{/applications/{appId}/stages(
+                appId=${applicationId})}">
+                キャンセル
+            </a>
+
+        </div>
+
+    </form>
+
+</main>
+</body>
+</html>
