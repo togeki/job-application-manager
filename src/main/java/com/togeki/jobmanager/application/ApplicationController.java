@@ -17,19 +17,36 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import com.togeki.jobmanager.selection.SelectionStage;
+import com.togeki.jobmanager.selection.SelectionStageService;
+import com.togeki.jobmanager.schedule.Schedule;
+import com.togeki.jobmanager.schedule.ScheduleService;
+
 @Controller
 @RequestMapping("/applications")
 public class ApplicationController {
 
     private final ApplicationService applicationService;
     private final CompanyService companyService;
+    private final SelectionStageService stageService;
+    private final ScheduleService scheduleService;
+    private final ApplicationBasicInfoService basicInfoService;
 
     public ApplicationController(
             ApplicationService applicationService,
-            CompanyService companyService) {
+            CompanyService companyService,
+            SelectionStageService stageService,
+            ScheduleService scheduleService,
+            ApplicationBasicInfoService basicInfoService) {
 
         this.applicationService = applicationService;
         this.companyService = companyService;
+        this.stageService = stageService;
+        this.scheduleService = scheduleService;
+        this.basicInfoService = basicInfoService;
     }
 
     // 1. Application list
@@ -42,6 +59,157 @@ public class ApplicationController {
 
         return "applications/list";
     }
+
+    // Application detail
+    @GetMapping("/{id}")
+    public String detail(
+            @PathVariable Long id,
+            Model model) {
+
+        return renderDetail(id, model);
+    }
+
+    // Prepare application detail data
+    private String renderDetail(
+            Long id,
+            Model model) {
+
+        Application jobApplication =
+                getApplicationOr404(id);
+
+        List<SelectionStage> stages =
+                stageService.findByApplicationId(id);
+
+        List<Schedule> schedules =
+                scheduleService.findByApplicationId(id);
+
+        // Group schedules by selection stage
+        Map<Long, List<Schedule>> schedulesByStage =
+                new LinkedHashMap<>();
+
+        List<Schedule> independentSchedules =
+                new ArrayList<>();
+
+        // Initialize an empty schedule list for each stage
+        for (SelectionStage stage : stages) {
+            schedulesByStage.put(
+                    stage.getId(),
+                    new ArrayList<>());
+        }
+
+        // Separate linked and independent schedules
+        for (Schedule schedule : schedules) {
+
+            SelectionStage stage =
+                    schedule.getSelectionStage();
+
+            if (stage == null) {
+
+                independentSchedules.add(schedule);
+
+            } else {
+
+                schedulesByStage
+                        .computeIfAbsent(
+                                stage.getId(),
+                                key -> new ArrayList<>())
+                        .add(schedule);
+            }
+        }
+
+        model.addAttribute(
+                "jobApplication", jobApplication);
+
+        model.addAttribute(
+                "stages", stages);
+
+        model.addAttribute(
+                "schedulesByStage", schedulesByStage);
+
+        model.addAttribute(
+                "independentSchedules", independentSchedules);
+
+        // Initialize the form only when it does not exist
+        if (!model.containsAttribute("basicInfoForm")) {
+
+            model.addAttribute(
+                    "basicInfoForm",
+                    ApplicationBasicInfoForm.from(jobApplication));
+        }
+
+        model.addAttribute(
+                "statusOptions", applicationStatusOptions());
+
+        return "applications/detail";
+    }
+
+    // Update company and application basic information
+    @PostMapping("/{id}/basic-info")
+    public String updateBasicInfo(
+            @PathVariable Long id,
+            @Valid @ModelAttribute("basicInfoForm")
+            ApplicationBasicInfoForm form,
+            BindingResult result,
+            Model model,
+            RedirectAttributes redirectAttributes) {
+
+        getApplicationOr404(id);
+
+        // Keep the dialog open when validation fails
+        if (result.hasErrors()) {
+
+            model.addAttribute(
+                    "basicInfoDialogOpen", true);
+
+            return renderDetail(id, model);
+        }
+
+        try {
+
+            basicInfoService.update(id, form);
+
+        } catch (NoSuchElementException ex) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Related record not found", ex);
+
+        } catch (IllegalArgumentException ex) {
+
+            if ("Invalid website URL.".equals(ex.getMessage())) {
+
+                result.rejectValue(
+                        "websiteUrl",
+                        "invalid",
+                        "企業公式サイトのURLを確認してください。");
+
+            } else if ("Invalid job posting URL.".equals(ex.getMessage())) {
+
+                result.rejectValue(
+                        "jobPostingUrl",
+                        "invalid",
+                        "求人情報のURLを確認してください。");
+
+            } else {
+
+                result.reject(
+                        "invalid",
+                        "入力内容を確認してください。");
+            }
+
+            model.addAttribute(
+                    "basicInfoDialogOpen", true);
+
+            return renderDetail(id, model);
+        }
+
+        redirectAttributes.addFlashAttribute(
+                "successMessage",
+                "基本情報を更新しました。");
+
+        return "redirect:/applications/" + id;
+    }
+
 
     // 2. New application form
     @GetMapping("/new")
@@ -239,7 +407,16 @@ public class ApplicationController {
                 companyService.findAll(null));
 
         // Application status choices
-        Map<String, String> statuses = new LinkedHashMap<>();
+        model.addAttribute(
+                "statusOptions", applicationStatusOptions());
+
+        return "applications/form";
+    }
+    // Shared application status options
+    private Map<String, String> applicationStatusOptions() {
+
+        Map<String, String> statuses =
+                new LinkedHashMap<>();
 
         statuses.put("CONSIDERING", "検討中");
         statuses.put("APPLIED", "応募済み");
@@ -248,8 +425,6 @@ public class ApplicationController {
         statuses.put("REJECTED", "不合格");
         statuses.put("WITHDRAWN", "辞退");
 
-        model.addAttribute("statusOptions", statuses);
-
-        return "applications/form";
+        return statuses;
     }
 }

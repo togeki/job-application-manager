@@ -194,7 +194,7 @@
 
                         <form method="post"
                               th:action="@{/applications/{appId}/stages/{stageId}/delete(
-                                  appId=${application.id},
+                                  appId=${jobApplication.id},
                                   stageId=${stage.id})}"
                               onsubmit="return confirm('この選考ステップを削除しますか？');">
 

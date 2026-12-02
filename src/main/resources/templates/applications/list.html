@@ -121,7 +121,11 @@
 
             <tr th:each="app : ${applications}">
 
-                <td th:text="${app.company.name}"></td>
+                <td>
+                    <a th:href="@{/applications/{id}(id=${app.id})}"
+                    th:text="${app.company.name}">
+                    </a>
+                </td>
 
                 <td th:text="${app.positionName}"></td>
 
@@ -153,6 +157,10 @@
 
                 <td>
                     <div class="actions">
+
+                        <a th:href="@{/applications/{id}(id=${app.id})}">
+                            詳細
+                        </a>
 
                         <a th:href="@{/applications/{appId}/stages(appId=${app.id})}">
                             選考管理

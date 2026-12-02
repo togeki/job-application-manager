@@ -1,0 +1,83 @@
+
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<aside class="sidebar"
+       th:fragment="sidebar(activePage)">
+
+    <div class="brand">
+        Job Manager
+
+        <span class="brand-subtitle">
+            就職活動管理システム
+        </span>
+    </div>
+
+    <nav>
+
+        <div class="nav-label">ワークスペース</div>
+
+        <!-- Applications -->
+        <a class="nav-item"
+           th:classappend="${activePage == 'applications'
+               ? 'is-active' : ''}"
+           th:href="@{/applications}">
+
+            <svg viewBox="0 0 24 24"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="1.7"
+                 stroke-linecap="round"
+                 stroke-linejoin="round"
+                 aria-hidden="true">
+
+                <rect x="3" y="7"
+                      width="18" height="14" rx="2"/>
+
+                <path d="M8 7V5a2 2 0 0 1 2-2h4
+                         a2 2 0 0 1 2 2v2"/>
+
+                <path d="M3 12h18"/>
+            </svg>
+
+            <span>応募管理</span>
+        </a>
+
+        <!-- Companies -->
+        <a class="nav-item"
+           th:classappend="${activePage == 'companies'
+               ? 'is-active' : ''}"
+           th:href="@{/companies}">
+
+            <svg viewBox="0 0 24 24"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="1.7"
+                 stroke-linecap="round"
+                 stroke-linejoin="round"
+                 aria-hidden="true">
+
+                <rect x="4" y="3"
+                      width="16" height="18" rx="2"/>
+
+                <path d="M9 21v-4h6v4
+                         M8 7h2m4 0h2
+                         M8 11h2m4 0h2"/>
+            </svg>
+
+            <span>企業一覧</span>
+        </a>
+
+    </nav>
+
+    <div class="sidebar-footer">
+        Job Application Manager
+        <br>
+        Version 0.1
+    </div>
+
+</aside>
+
+</body>
+</html>
