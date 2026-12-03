@@ -14,6 +14,11 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+
 @Service
 public class SelectionStageService {
 
@@ -149,6 +154,90 @@ public class SelectionStageService {
                     "This selection stage cannot be deleted " +
                     "because related records exist.", ex);
         }
+    }
+
+    // Reorder all selection stages of an application
+    @Transactional
+    public void reorder(
+            Long applicationId,
+            List<Long> orderedStageIds) {
+
+        List<SelectionStage> stages =
+                findByApplicationId(applicationId);
+
+        Map<Long, SelectionStage> stageById =
+                new HashMap<>();
+
+        for (SelectionStage stage : stages) {
+
+            stageById.put(stage.getId(), stage);
+        }
+
+        // Require every existing stage exactly once
+        if (orderedStageIds == null ||
+                orderedStageIds.size() != stages.size() ||
+                !new HashSet<>(orderedStageIds)
+                        .equals(stageById.keySet())) {
+
+            throw new IllegalArgumentException(
+                    "Invalid selection stage order.");
+        }
+
+        if (orderedStageIds.size() >
+                Integer.MAX_VALUE / 10) {
+
+            throw new IllegalArgumentException(
+                    "Too many selection stages.");
+        }
+
+        // Assign new display order values
+        for (int i = 0; i < orderedStageIds.size(); i++) {
+
+            Long stageId = orderedStageIds.get(i);
+
+            SelectionStage stage = stageById.get(stageId);
+
+            stage.setSortOrder((i + 1) * 10);
+        }
+
+        // Persist all changes within the same transaction
+        stageRepository.flush();
+    }
+
+    // Insert an existing stage before another stage
+    @Transactional
+    public void insertBefore(
+            Long applicationId,
+            Long stageId,
+            Long beforeStageId) {
+
+        List<Long> orderedStageIds = new ArrayList<>(
+                findByApplicationId(applicationId)
+                        .stream()
+                        .map(SelectionStage::getId)
+                        .toList());
+
+        // Remove the stage from its previous position
+        if (!orderedStageIds.remove(stageId)) {
+
+            throw new NoSuchElementException(
+                    "Selection stage not found: " + stageId);
+        }
+
+        int targetIndex =
+                orderedStageIds.indexOf(beforeStageId);
+
+        if (targetIndex < 0) {
+
+            throw new NoSuchElementException(
+                    "Target selection stage not found: "
+                    + beforeStageId);
+        }
+
+        // Insert the stage at the requested position
+        orderedStageIds.add(targetIndex, stageId);
+
+        reorder(applicationId, orderedStageIds);
     }
 
     // Verify that the application exists

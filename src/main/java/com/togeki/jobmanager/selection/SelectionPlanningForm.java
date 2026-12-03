@@ -35,13 +35,11 @@ public class SelectionPlanningForm {
 
     // Optional schedule information
 
-    private boolean addSchedule = false;
-
     @Pattern(
-        regexp = "INTERVIEW|EXAM|BRIEFING|OTHER",
+        regexp = "AUTO|INTERVIEW|EXAM|BRIEFING|OTHER",
         message = "日程種別が正しくありません。"
     )
-    private String eventType = "INTERVIEW";
+    private String eventType = "AUTO";
 
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate eventDate;
@@ -52,8 +50,6 @@ public class SelectionPlanningForm {
     @DateTimeFormat(pattern = "HH:mm")
     private LocalTime endTime;
 
-    private boolean dateOnly = false;
-
     @Size(max = 2048, message = "URLは2048文字以内で入力してください。")
     private String meetingUrl;
 
@@ -63,35 +59,46 @@ public class SelectionPlanningForm {
     public SelectionPlanningForm() {
     }
 
-    // Validate the optional schedule date
-    @AssertTrue(message = "実施日を入力してください。")
+    // Determine whether a schedule should be created
+    public boolean hasSchedule() {
+        return eventDate != null;
+    }
+
+    // Determine whether the schedule has only a date
+    public boolean isDateOnly() {
+        return hasSchedule() && startTime == null;
+    }
+
+    // Require a date when schedule details are provided
+    @AssertTrue(message = "日程情報を登録する場合は、実施日を入力してください。")
     public boolean isScheduleDateValid() {
 
-        return !addSchedule || eventDate != null;
-    }
-
-    // Validate the optional schedule type
-    @AssertTrue(message = "日程種別を選択してください。")
-    public boolean isScheduleTypeValid() {
-
-        return !addSchedule ||
-                (eventType != null && !eventType.isBlank());
-    }
-
-    // Validate the optional schedule time
-    @AssertTrue(message = "開始時刻と終了時刻を確認してください。")
-    public boolean isScheduleTimeValid() {
-
-        if (!addSchedule || dateOnly) {
+        if (hasSchedule()) {
             return true;
         }
 
-        if (startTime == null) {
-            return false;
+        return startTime == null
+                && endTime == null
+                && !hasText(meetingUrl)
+                && !hasText(location)
+                && (!hasText(eventType)
+                    || "AUTO".equals(eventType));
+    }
+
+    // Validate start and end times
+    @AssertTrue(message = "終了時刻は開始時刻より後に設定してください。")
+    public boolean isScheduleTimeValid() {
+
+        if (endTime == null) {
+            return true;
         }
 
-        return endTime == null ||
-                endTime.isAfter(startTime);
+        return startTime != null
+                && endTime.isAfter(startTime);
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 
     public String getStageName() {
@@ -126,14 +133,6 @@ public class SelectionPlanningForm {
         this.remarks = remarks;
     }
 
-    public boolean isAddSchedule() {
-        return addSchedule;
-    }
-
-    public void setAddSchedule(boolean addSchedule) {
-        this.addSchedule = addSchedule;
-    }
-
     public String getEventType() {
         return eventType;
     }
@@ -164,14 +163,6 @@ public class SelectionPlanningForm {
 
     public void setEndTime(LocalTime endTime) {
         this.endTime = endTime;
-    }
-
-    public boolean isDateOnly() {
-        return dateOnly;
-    }
-
-    public void setDateOnly(boolean dateOnly) {
-        this.dateOnly = dateOnly;
     }
 
     public String getMeetingUrl() {

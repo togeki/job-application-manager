@@ -8,17 +8,34 @@
     <dialog id="planningDialog"
             class="modal"
             aria-labelledby="planningDialogTitle"
-            th:attr="data-open=${planningDialogOpen}">
+            th:attr="data-open=${planningDialogOpen},
+                    data-stage-only=${planningStageOnly}">
 
         <form method="post"
-              th:object="${planningForm}"
-              th:action="@{/applications/{id}/selection-planning(
-                  id=${jobApplication.id})}">
+            th:object="${planningForm}"
+            th:attr="data-create-action=@{/applications/{id}/selection-planning(
+                id=${jobApplication.id})}"
+            th:action="${planningEditStageId == null}
+                ? @{/applications/{id}/selection-planning(
+                    id=${jobApplication.id})}
+                : @{/applications/{id}/selection-planning/{stageId}(
+                    id=${jobApplication.id},
+                    stageId=${planningEditStageId})}">
 
-            <!-- Dialog header -->
+            <input type="hidden"
+                name="scheduleId"
+                th:value="${planningEditScheduleId}">
+
+            <input type="hidden"
+                name="beforeStageId"
+                th:value="${planningBeforeStageId}">
+
             <div class="modal-header">
 
-                <h2 id="planningDialogTitle">
+                <h2 id="planningDialogTitle"
+                    th:text="${planningEditStageId == null
+                        ? '選考ステップ追加'
+                        : '選考ステップ編集'}">
                     選考ステップ追加
                 </h2>
 
@@ -31,12 +48,12 @@
 
             </div>
 
-            <!-- Dialog body -->
             <div class="modal-body">
 
                 <!-- Validation errors -->
                 <div class="error"
-                     th:if="${#fields.hasAnyErrors()}">
+                    id="planningErrors"
+                    th:if="${#fields.hasAnyErrors()}">
 
                     <p th:each="message : ${#fields.allErrors()}"
                        th:text="${message}">
@@ -83,57 +100,30 @@
 
                 </div>
 
-                <!-- Result date -->
-                <div class="field">
+                <p id="planningStageOnlyHint"
+                    class="form-hint"
+                    hidden>
+                        このステップには複数の日程があります。
+                        各日程は個別に編集できます。
+                </p>
 
-                    <label for="resultAt">
-                        結果確定日時（任意）
-                    </label>
+                <div id="planningScheduleSection">
 
-                    <input id="resultAt"
-                           type="datetime-local"
-                           step="60"
-                           th:field="*{resultAt}">
+                    <!-- Optional date and event type -->
+                    <div class="form-grid">
 
-                </div>
+                        <div class="field">
 
-                <!-- Remarks -->
-                <div class="field">
+                            <label for="planningEventDate">
+                                実施日（任意）
+                            </label>
 
-                    <label for="stageRemarks">
-                        備考
-                    </label>
+                            <input id="planningEventDate"
+                                type="date"
+                                th:field="*{eventDate}">
 
-                    <textarea id="stageRemarks"
-                              th:field="*{remarks}"
-                              maxlength="10000"
-                              placeholder="選考内容や注意事項">
-                    </textarea>
+                        </div>
 
-                </div>
-
-                <!-- Optional schedule -->
-                <section class="form-section">
-
-                    <h3 class="form-section-title">
-                        日程
-                    </h3>
-
-                    <label>
-
-                        <input type="checkbox"
-                               id="planningAddSchedule"
-                               th:field="*{addSchedule}">
-
-                        日程も登録する
-
-                    </label>
-
-                    <div id="planningScheduleFields">
-
-                        <br>
-
-                        <!-- Event type -->
                         <div class="field">
 
                             <label for="planningEventType">
@@ -143,6 +133,7 @@
                             <select id="planningEventType"
                                     th:field="*{eventType}">
 
+                                <option value="AUTO">自動判定</option>
                                 <option value="INTERVIEW">面接</option>
                                 <option value="EXAM">試験</option>
                                 <option value="BRIEFING">説明会</option>
@@ -152,85 +143,48 @@
 
                         </div>
 
-                        <!-- Event date -->
+                    </div>
+
+                    <!-- Optional start and end times -->
+                    <div class="form-grid">
+
                         <div class="field">
 
-                            <label for="planningEventDate">
-                                実施日
-                                <span class="required">*</span>
+                            <label for="planningStartTime">
+                                開始時刻
                             </label>
 
-                            <input id="planningEventDate"
-                                   type="date"
-                                   th:field="*{eventDate}">
+                            <input id="planningStartTime"
+                                type="time"
+                                step="60"
+                                th:field="*{startTime}">
 
                         </div>
 
-                        <!-- Date-only option -->
-                        <label>
-
-                            <input type="checkbox"
-                                   id="planningDateOnly"
-                                   th:field="*{dateOnly}">
-
-                            時間未定（日付のみ登録）
-
-                        </label>
-
-                        <!-- Time fields -->
-                        <div id="planningTimeFields">
-
-                            <br>
-
-                            <div class="form-grid">
-
-                                <div class="field">
-
-                                    <label for="planningStartTime">
-                                        開始時刻
-                                        <span class="required">*</span>
-                                    </label>
-
-                                    <input id="planningStartTime"
-                                           type="time"
-                                           step="60"
-                                           th:field="*{startTime}">
-
-                                </div>
-
-                                <div class="field">
-
-                                    <label for="planningEndTime">
-                                        終了時刻（任意）
-                                    </label>
-
-                                    <input id="planningEndTime"
-                                           type="time"
-                                           step="60"
-                                           th:field="*{endTime}">
-
-                                </div>
-
-                            </div>
-
-                        </div>
-
-                        <!-- Meeting URL -->
                         <div class="field">
 
-                            <label for="planningMeetingUrl">
-                                Web面接・会議URL
+                            <label for="planningEndTime">
+                                終了時刻
                             </label>
 
-                            <input id="planningMeetingUrl"
-                                   type="url"
-                                   th:field="*{meetingUrl}"
-                                   maxlength="2048"
-                                   placeholder="https://">
+                            <input id="planningEndTime"
+                                type="time"
+                                step="60"
+                                th:field="*{endTime}">
 
                         </div>
 
-                        <!-- Location -->
+                    </div>
+
+                    <!-- Schedule information hint -->
+                    <p class="form-hint">
+                        実施日を入力すると、日程が自動登録されます。
+                        時刻が未定の場合は空欄にしてください。
+                    </p>
+
+                    <!-- Location and meeting URL -->
+                    <div class="form-section">
+
                         <div class="field">
 
                             <label for="planningLocation">
@@ -238,35 +192,84 @@
                             </label>
 
                             <input id="planningLocation"
-                                   type="text"
-                                   th:field="*{location}"
-                                   maxlength="255"
-                                   placeholder="オンライン / 本社">
+                                type="text"
+                                th:field="*{location}"
+                                maxlength="255"
+                                placeholder="オンライン / 本社">
 
                         </div>
 
+                        <div class="field">
+
+                            <label for="planningMeetingUrl">
+                                Web会議URL
+                            </label>
+
+                            <input id="planningMeetingUrl"
+                                type="url"
+                                th:field="*{meetingUrl}"
+                                maxlength="2048"
+                                placeholder="https://">
+
+                        </div>
+
+                        <p class="muted text-small">
+                            実施日が未定の場合、場所やURLは備考に記録してください。
+                        </p>
+
                     </div>
 
-                </section>
+                </div>
+
+                <!-- Result information and remarks -->
+                <div class="form-section">
+
+                    <div class="field">
+
+                        <label for="resultAt">
+                            結果確定日時（任意）
+                        </label>
+
+                        <input id="resultAt"
+                               type="datetime-local"
+                               step="60"
+                               th:field="*{resultAt}">
+
+                    </div>
+
+                    <div class="field">
+
+                        <label for="stageRemarks">
+                            備考
+                        </label>
+
+                        <textarea id="stageRemarks"
+                                  th:field="*{remarks}"
+                                  maxlength="10000"
+                                  placeholder="選考内容や注意事項">
+                        </textarea>
+
+                    </div>
+
+                </div>
 
             </div>
 
-            <!-- Dialog footer -->
             <div class="modal-footer">
 
                 <button type="button"
                         class="btn btn-secondary"
                         data-close-planning>
-
                     キャンセル
-
                 </button>
 
                 <button type="submit"
-                        class="btn btn-primary">
-
+                        class="btn btn-primary"
+                        id="planningSubmitButton"
+                        th:text="${planningEditStageId == null
+                            ? '登録する'
+                            : '変更を保存'}">
                     登録する
-
                 </button>
 
             </div>
@@ -275,6 +278,7 @@
 
     </dialog>
 
+    
     <script>
         (() => {
 
@@ -287,65 +291,181 @@
             const openButton =
                 document.getElementById("openPlanningDialog");
 
-            const addSchedule =
-                document.getElementById("planningAddSchedule");
+            const title =
+                document.getElementById("planningDialogTitle");
 
-            const scheduleFields =
-                document.getElementById("planningScheduleFields");
+            const submitButton =
+                document.getElementById("planningSubmitButton");
 
-            const eventDate =
-                document.getElementById("planningEventDate");
+            const scheduleSection =
+                document.getElementById("planningScheduleSection");
 
-            const dateOnly =
-                document.getElementById("planningDateOnly");
+            const stageOnlyHint =
+                document.getElementById("planningStageOnlyHint");
 
-            const timeFields =
-                document.getElementById("planningTimeFields");
+            // Set a form field value
+            function setField(name, value) {
 
-            const startTime =
-                document.getElementById("planningStartTime");
+                const field = form.elements.namedItem(name);
 
-            const endTime =
-                document.getElementById("planningEndTime");
-
-            // Synchronize the optional schedule fields
-            function updateFields() {
-
-                const enabled = addSchedule.checked;
-
-                scheduleFields.hidden = !enabled;
-
-                scheduleFields
-                    .querySelectorAll("input, select, textarea")
-                    .forEach(input => {
-                        input.disabled = !enabled;
-                    });
-
-                eventDate.required = enabled;
-
-                const showTime =
-                    enabled && !dateOnly.checked;
-
-                timeFields.hidden = !showTime;
-
-                startTime.disabled = !showTime;
-                endTime.disabled = !showTime;
-
-                startTime.required = showTime;
+                if (field) {
+                    field.value = value ?? "";
+                }
             }
 
+            // Clear all form values
+            function clearFields() {
+
+                setField("scheduleId", "");
+                setField("beforeStageId", "");
+                setField("stageName", "");
+                setField("status", "PENDING");
+                setField("resultAt", "");
+                setField("remarks", "");
+
+                setField("eventType", "AUTO");
+                setField("eventDate", "");
+                setField("startTime", "");
+                setField("endTime", "");
+                setField("meetingUrl", "");
+                setField("location", "");
+
+            }
+
+            // Hide errors from a previous submission
+            function hideErrors() {
+
+                const errors =
+                    document.getElementById("planningErrors");
+
+                if (errors) {
+                    errors.hidden = true;
+                }
+            }
+
+            // Control the visibility of schedule fields
+            function setScheduleVisibility(stageOnly) {
+
+                scheduleSection.hidden = stageOnly;
+
+                stageOnlyHint.hidden = !stageOnly;
+
+                scheduleSection
+                    .querySelectorAll("input, select, textarea")
+                    .forEach(field => {
+
+                        field.disabled = stageOnly;
+
+                    });
+            }
+
+            // Open the dialog in create mode
             openButton.addEventListener("click", () => {
 
-                updateFields();
+                clearFields();
+                hideErrors();
+
+                form.action = form.dataset.createAction;
+
+                title.textContent = "選考ステップ追加";
+
+                submitButton.textContent = "登録する";
+
+                setScheduleVisibility(false);
+
                 dialog.showModal();
+
             });
 
-            addSchedule.addEventListener(
-                "change", updateFields);
+            // Open the dialog in edit mode
+            document
+                .querySelectorAll("[data-edit-stage]")
+                .forEach(button => {
 
-            dateOnly.addEventListener(
-                "change", updateFields);
+                    button.addEventListener("click", () => {
 
+                        const stageCard =
+                            button.closest("[data-stage-card]");
+
+                        const schedules = [
+                            ...stageCard.querySelectorAll(
+                                "[data-planning-schedule]")
+                        ];
+
+                        let selectedSchedule = null;
+
+                        // A specific schedule was selected
+                        if (button.hasAttribute(
+                                "data-edit-schedule")) {
+
+                            selectedSchedule = button.closest(
+                                "[data-planning-schedule]");
+
+                        // Automatically select a single schedule
+                        } else if (schedules.length === 1) {
+
+                            selectedSchedule = schedules[0];
+
+                        }
+
+                        clearFields();
+                        hideErrors();
+
+                        // Fill selection stage information
+                        setField(
+                            "stageName",
+                            stageCard.dataset.stageName);
+
+                        setField(
+                            "status",
+                            stageCard.dataset.status);
+
+                        setField(
+                            "resultAt",
+                            stageCard.dataset.resultAt);
+
+                        setField(
+                            "remarks",
+                            stageCard.dataset.remarks);
+
+                        // Fill the selected schedule information
+                        if (selectedSchedule) {
+
+                            const data = selectedSchedule.dataset;
+
+                            setField("scheduleId", data.scheduleId);
+                            setField("eventType", data.eventType);
+                            setField("eventDate", data.eventDate);
+                            setField("startTime", data.startTime);
+                            setField("endTime", data.endTime);
+                            setField("meetingUrl", data.meetingUrl);
+                            setField("location", data.location);
+
+                        }
+
+                        // Hide schedule fields when editing only a stage
+                        const stageOnly =
+                            schedules.length > 1 &&
+                            selectedSchedule === null;
+
+                        setScheduleVisibility(stageOnly);
+
+                        form.action =
+                            stageCard.dataset.editAction;
+
+                        title.textContent =
+                            "選考ステップ編集";
+
+                        submitButton.textContent =
+                            "変更を保存";
+
+                        dialog.showModal();
+
+                    });
+
+                });
+
+            // Close without saving
             dialog
                 .querySelectorAll("[data-close-planning]")
                 .forEach(button => {
@@ -353,22 +473,19 @@
                     button.addEventListener("click", () => {
 
                         dialog.close();
+
                     });
+
                 });
 
-            // Reset unsaved inputs
-            dialog.addEventListener("close", () => {
-
-                form.reset();
-                updateFields();
-            });
-
-            updateFields();
-
-            // Reopen after server-side validation errors
+            // Restore the dialog after server-side validation errors
             if (dialog.dataset.open === "true") {
 
+                setScheduleVisibility(
+                    dialog.dataset.stageOnly === "true");
+
                 dialog.showModal();
+
             }
 
         })();

@@ -2,11 +2,17 @@
 package com.togeki.jobmanager.selection;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 
 import com.togeki.jobmanager.schedule.ScheduleService;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.NoSuchElementException;
+import java.util.Objects;
+
+import com.togeki.jobmanager.schedule.Schedule;
 
 @Service
 public class SelectionPlanningService {
@@ -22,23 +28,23 @@ public class SelectionPlanningService {
         this.scheduleService = scheduleService;
     }
 
-    // Create a selection stage and its optional schedule
+    // Create a stage and automatically create its schedule
     @Transactional
     public SelectionStage create(
             Long applicationId,
-            SelectionPlanningForm form) {
+            SelectionPlanningForm form,
+            Long beforeStageId) {
 
-        // Validate optional schedule information
+        // Validate schedule information
         if (!form.isScheduleDateValid() ||
-                !form.isScheduleTypeValid() ||
                 !form.isScheduleTimeValid()) {
 
             throw new IllegalArgumentException(
                     "Invalid schedule information.");
         }
 
-        // Generate the next display order
-        int sortOrder = calculateNextSortOrder(applicationId);
+        int sortOrder =
+                calculateNextSortOrder(applicationId);
 
         // Create the selection stage
         SelectionStage stage = stageService.create(
@@ -49,17 +55,31 @@ public class SelectionPlanningService {
                 form.getResultAt(),
                 form.getRemarks());
 
-        // A stage can exist without a schedule
-        if (!form.isAddSchedule()) {
+        // Insert the new stage at the requested position
+        if (beforeStageId != null) {
+
+            stageService.insertBefore(
+                    applicationId,
+                    stage.getId(),
+                    beforeStageId);
+        }
+
+        // No event date means no schedule
+        if (!form.hasSchedule()) {
             return stage;
         }
 
-        // Create and link the optional schedule
+        // Automatically determine the event type
+        String eventType = resolveEventType(
+                stage.getStageName(),
+                form.getEventType());
+
+        // Create and link the schedule
         scheduleService.create(
                 applicationId,
                 stage.getId(),
                 stage.getStageName(),
-                form.getEventType(),
+                eventType,
                 toStartAt(form),
                 toEndAt(form),
                 form.isDateOnly(),
@@ -67,6 +87,178 @@ public class SelectionPlanningService {
                 form.getLocation());
 
         return stage;
+    }
+        
+    // Update a stage and its selected schedule atomically
+    @Transactional
+    public void update(
+            Long applicationId,
+            Long stageId,
+            Long scheduleId,
+            SelectionPlanningForm form) {
+
+        // Validate schedule information
+        if (!form.isScheduleDateValid() ||
+                !form.isScheduleTimeValid()) {
+
+            throw new IllegalArgumentException(
+                    "Invalid schedule information.");
+        }
+
+        // Verify stage ownership
+        SelectionStage stage =
+                stageService.findById(applicationId, stageId);
+
+        String originalStageName = stage.getStageName();
+
+        Schedule existingSchedule = null;
+
+        // Verify the selected schedule belongs to this stage
+        if (scheduleId != null) {
+
+            existingSchedule =
+                    scheduleService.findById(
+                            applicationId, scheduleId);
+
+            if (existingSchedule.getSelectionStage() == null ||
+                    !Objects.equals(
+                            existingSchedule.getSelectionStage().getId(),
+                            stageId)) {
+
+                throw new NoSuchElementException(
+                        "Schedule does not belong to this stage.");
+            }
+
+            // Do not silently delete an existing schedule
+            if (!form.hasSchedule()) {
+
+                throw new IllegalArgumentException(
+                        "Existing schedule requires an event date.");
+            }
+
+        } else if (form.hasSchedule()) {
+
+            // Prevent accidental duplicate schedule creation
+            boolean alreadyHasSchedule = scheduleService
+                    .findByApplicationId(applicationId)
+                    .stream()
+                    .anyMatch(schedule ->
+                            schedule.getSelectionStage() != null &&
+                            Objects.equals(
+                                schedule.getSelectionStage().getId(),
+                                stageId));
+
+            if (alreadyHasSchedule) {
+
+                throw new IllegalArgumentException(
+                        "Select an existing schedule to update.");
+            }
+        }
+
+        // Update the selection stage without changing its order
+        SelectionStage updatedStage = stageService.update(
+                applicationId,
+                stageId,
+                form.getStageName(),
+                stage.getSortOrder(),
+                form.getStatus(),
+                form.getResultAt(),
+                form.getRemarks());
+
+        // Stage-only update
+        if (!form.hasSchedule()) {
+            return;
+        }
+
+        String eventType = resolveEventType(
+                updatedStage.getStageName(),
+                form.getEventType());
+
+        if (existingSchedule == null) {
+
+            // Create a schedule when the date becomes available
+            scheduleService.create(
+                    applicationId,
+                    stageId,
+                    updatedStage.getStageName(),
+                    eventType,
+                    toStartAt(form),
+                    toEndAt(form),
+                    form.isDateOnly(),
+                    form.getMeetingUrl(),
+                    form.getLocation());
+
+        } else {
+
+            // Preserve a custom schedule title
+            String title = Objects.equals(
+                    existingSchedule.getTitle(),
+                    originalStageName)
+                    ? updatedStage.getStageName()
+                    : existingSchedule.getTitle();
+
+            // Update the existing schedule
+            scheduleService.update(
+                    applicationId,
+                    existingSchedule.getId(),
+                    stageId,
+                    title,
+                    eventType,
+                    toStartAt(form),
+                    toEndAt(form),
+                    form.isDateOnly(),
+                    form.getMeetingUrl(),
+                    form.getLocation());
+        }
+    }
+
+    // Determine the event type from the stage name
+    private String resolveEventType(
+            String stageName,
+            String requestedType) {
+
+        // Respect the user's explicit selection
+        if (requestedType != null &&
+                !requestedType.isBlank() &&
+                !"AUTO".equals(requestedType)) {
+
+            return requestedType;
+        }
+
+        String name = stageName
+                .toUpperCase(Locale.ROOT);
+
+        // Company briefings
+        if (name.contains("説明会") ||
+                name.contains("セミナー") ||
+                name.contains("BRIEFING")) {
+
+            return "BRIEFING";
+        }
+
+        // Interviews
+        if (name.contains("面接") ||
+                name.contains("面談") ||
+                name.contains("INTERVIEW")) {
+
+            return "INTERVIEW";
+        }
+
+        // Aptitude tests and examinations
+        if (name.contains("SPI") ||
+                name.contains("CAB") ||
+                name.contains("GAB") ||
+                name.contains("適性") ||
+                name.contains("試験") ||
+                name.contains("筆記") ||
+                name.contains("テスト") ||
+                name.contains("EXAM") ||
+                name.contains("TEST")) {
+
+            return "EXAM";
+        }
+
+        return "OTHER";
     }
 
     // Calculate the next display order
@@ -88,7 +280,7 @@ public class SelectionPlanningService {
         return maxSortOrder + 10;
     }
 
-    // Convert the date and start time
+    // Convert the date and optional start time
     private LocalDateTime toStartAt(
             SelectionPlanningForm form) {
 

@@ -714,3 +714,290 @@ h3 {
         gap: 0;
     }
 }
+
+/* Integrated activity details */
+
+.activity-heading {
+    flex-wrap: wrap;
+}
+
+.activity-heading h3 {
+    overflow-wrap: anywhere;
+}
+
+button.activity-edit {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 8px;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+button.activity-edit:hover {
+    background: #f1f5f9;
+    color: var(--primary);
+}
+
+.linked-schedule {
+    padding: 3px 0;
+}
+
+.linked-schedule + .linked-schedule {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+
+.linked-schedule-heading {
+    margin-bottom: 8px;
+}
+
+.activity-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 7px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.activity-line svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    color: #64748b;
+}
+
+.activity-remarks {
+    padding-top: 4px;
+}
+
+.activity-card .activity-body {
+    padding-bottom: 2px;
+}
+
+/* Activity action menu */
+
+.icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.icon-button:hover {
+    background: #f1f5f9;
+    color: var(--text);
+}
+
+.menu-action {
+    display: block;
+    width: 100%;
+    padding: 9px 12px;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    font-size: 13px;
+}
+
+.menu-action:hover {
+    background: #f1f5f9;
+}
+
+.menu-divider {
+    height: 1px;
+    margin: 5px 0;
+    background: var(--border);
+}
+
+/* Delete actions */
+
+.danger-action,
+button.activity-edit.danger-action {
+    color: var(--danger);
+}
+
+.danger-action:hover,
+button.activity-edit.danger-action:hover {
+    background: #fef2f2;
+    color: var(--danger);
+}
+
+.inline-delete {
+    display: inline-flex;
+    margin-left: auto;
+}
+
+.delete-icon:hover {
+    color: var(--danger);
+    background: #fef2f2;
+}
+
+#detailScheduleContext {
+    margin-bottom: 16px;
+}
+
+/* Ensure hidden elements remain hidden */
+
+[hidden] {
+    display: none !important;
+}
+
+/* Activity sorting */
+
+.activity-sort-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.activity-sort-bar label {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.sort-select {
+    padding: 5px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+/* Manual order controls */
+
+.activity-order-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+}
+
+.drag-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 28px;
+    color: #94a3b8;
+    font-size: 23px;
+    line-height: 1;
+    cursor: grab;
+    user-select: none;
+}
+
+.drag-handle:active {
+    cursor: grabbing;
+}
+
+.stage-move-button {
+    width: 23px;
+    height: 26px;
+    font-size: 15px;
+}
+
+.stage-move-button:disabled {
+    opacity: 0.25;
+    cursor: default;
+}
+
+.stage-move-button:disabled:hover {
+    background: transparent;
+}
+
+/* Stage insertion points */
+
+.stage-insert-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 12px;
+}
+
+.stage-insert-row::before,
+.stage-insert-row::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+}
+
+.stage-insert-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1;
+    transition:
+        background 0.15s,
+        border-color 0.15s,
+        color 0.15s;
+}
+
+.stage-insert-button:hover,
+.stage-insert-button:focus-visible {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: #ffffff;
+}
+
+/* Drag feedback */
+
+.activity-card.is-dragging {
+    opacity: 0.45;
+}
+
+.activity-card.drop-before {
+    box-shadow: 0 -3px 0 var(--primary);
+}
+
+.activity-card.drop-after {
+    box-shadow: 0 3px 0 var(--primary);
+}
+
+/* Mobile ordering controls */
+
+@media (max-width: 640px) {
+
+    .stage-move-button {
+        width: 32px;
+        height: 32px;
+    }
+
+    .stage-insert-button {
+        width: 28px;
+        height: 28px;
+    }
+}
+
+@media (pointer: coarse) {
+
+    .drag-handle {
+        display: none;
+    }
+}

@@ -380,15 +380,32 @@
                         <p class="muted text-small">
                             選考状況と関連する日程
                         </p>
+
+                        <div class="activity-sort-bar">
+
+                            <label for="activitySortMode">
+                                表示順
+                            </label>
+
+                            <select id="activitySortMode"
+                                    class="sort-select">
+
+                                <option value="manual">選考順</option>
+                                <option value="date">日付順</option>
+
+                            </select>
+
+                        </div>
+
                     </div>
 
                     <div class="button-group">
 
-                        <a class="btn btn-secondary"
-                           th:href="@{/applications/{id}/schedules/new(
-                               id=${jobApplication.id})}">
+                        <button type="button"
+                                class="btn btn-secondary"
+                                id="openScheduleDialog">
                             ＋ 日程追加
-                        </a>
+                        </button>
 
                         <button type="button"
                                 class="btn btn-primary"
@@ -400,6 +417,17 @@
 
                 </div>
 
+                <!-- Selection stage order form -->
+                <form id="stageOrderForm"
+                    method="post"
+                    th:action="@{/applications/{id}/detail-stages/reorder(
+                        id=${jobApplication.id})}"
+                    hidden>
+
+                    <div id="stageOrderFields"></div>
+
+                </form>
+
                 <!-- Empty state -->
                 <div class="empty-state"
                      th:if="${#lists.isEmpty(stages)
@@ -409,19 +437,33 @@
 
                 </div>
 
-                <div class="workflow">
+                <div class="workflow"
+                    id="activityWorkflow"
+                    th:attr="data-application-id=${jobApplication.id}">
 
                     <!-- Selection stage cards -->
                     <article class="activity-card"
-                             th:each="stage : ${stages}"
-                             th:attr="data-status=${stage.status}">
+                            th:each="stage : ${stages}"
+                            th:with="linkedSchedules=${schedulesByStage.get(stage.id)},
+                                    multiple=${#lists.size(linkedSchedules) > 1}"
+                            th:attr="data-stage-card='true',
+                                    data-status=${stage.status},
+                                    data-stage-id=${stage.id},
+                                    data-stage-name=${stage.stageName},
+                                    data-result-at=${stage.resultAt != null
+                                        ? stage.resultAt.toString() : ''},
+                                    data-remarks=${stage.remarks},
+                                    data-edit-action=@{/applications/{appId}/selection-planning/{stageId}(
+                                        appId=${jobApplication.id},
+                                        stageId=${stage.id})}">
 
+                        <!-- Stage heading -->
                         <div class="flex-between">
 
                             <div class="activity-heading">
 
                                 <span class="stage-indicator"
-                                      th:attr="data-status=${stage.status}">
+                                    th:attr="data-status=${stage.status}">
                                 </span>
 
                                 <h3 th:text="${stage.stageName}">
@@ -429,8 +471,8 @@
                                 </h3>
 
                                 <span class="status"
-                                      th:attr="data-status=${stage.status}"
-                                      th:switch="${stage.status}">
+                                    th:attr="data-status=${stage.status}"
+                                    th:switch="${stage.status}">
 
                                     <span th:case="'PENDING'">未実施</span>
                                     <span th:case="'IN_PROGRESS'">進行中</span>
@@ -439,55 +481,283 @@
                                     <span th:case="'FAILED'">不合格</span>
                                     <span th:case="'SKIPPED'">省略</span>
                                     <span th:case="*"
-                                          th:text="${stage.status}">
+                                        th:text="${stage.status}">
                                     </span>
 
                                 </span>
 
                             </div>
 
-                            <a class="activity-edit"
-                               th:href="@{/applications/{appId}/stages/{stageId}/edit(
-                                   appId=${jobApplication.id},
-                                   stageId=${stage.id})}">
-                                編集
-                            </a>
+                            <details class="action-menu activity-menu">
+
+                                <summary class="icon-button"
+                                        aria-label="選考ステップの操作">
+
+                                    <svg viewBox="0 0 24 24"
+                                        width="20"
+                                        height="20"
+                                        fill="currentColor"
+                                        aria-hidden="true">
+
+                                        <circle cx="5" cy="12" r="1.7"/>
+                                        <circle cx="12" cy="12" r="1.7"/>
+                                        <circle cx="19" cy="12" r="1.7"/>
+
+                                    </svg>
+
+                                </summary>
+
+                                <div class="menu-items">
+
+                                    <button type="button"
+                                            class="menu-action"
+                                            data-edit-stage>
+                                        編集
+                                    </button>
+
+                                    <button type="button"
+                                            class="menu-action"
+                                            data-add-stage-schedule>
+                                        日程を追加
+                                    </button>
+
+                                    <div class="menu-divider"></div>
+
+                                    <form method="post"
+                                        th:action="@{/applications/{appId}/detail-stages/{stageId}/delete(
+                                            appId=${jobApplication.id},
+                                            stageId=${stage.id})}"
+                                        onsubmit="return confirm('この選考ステップを削除しますか？');">
+
+                                        <button type="submit"
+                                                class="menu-action danger-action">
+                                            ステップを削除
+                                        </button>
+
+                                    </form>
+
+                                </div>
+
+                            </details>
 
                         </div>
 
+                        <!-- Integrated stage information -->
                         <div class="activity-body"
-                             th:if="${stage.resultAt != null
-                                 or stage.remarks != null
-                                 or !#lists.isEmpty(
-                                     schedulesByStage.get(stage.id))}">
-
-                            <!-- Result date -->
-                            <p class="muted text-small"
-                               th:if="${stage.resultAt != null}">
-
-                                結果確定：
-
-                                <span th:text="${#temporals.format(
-                                    stage.resultAt, 'yyyy/MM/dd HH:mm')}">
-                                </span>
-
-                            </p>
-
-                            <!-- Remarks -->
-                            <p class="activity-remarks"
-                               th:if="${stage.remarks != null}"
-                               th:text="${stage.remarks}">
-                            </p>
+                            th:if="${stage.resultAt != null
+                                or stage.remarks != null
+                                or !#lists.isEmpty(linkedSchedules)}">
 
                             <!-- Linked schedules -->
-                            <div th:each="item :
-                                 ${schedulesByStage.get(stage.id)}">
+                            <div class="linked-schedule"
+                                th:each="item : ${linkedSchedules}"
+                                th:attr="data-planning-schedule='true',
+                                        data-schedule-id=${item.id},
+                                        data-event-type=${item.eventType},
+                                        data-event-date=${#temporals.format(
+                                            item.startAt, 'yyyy-MM-dd')},
+                                        data-start-time=${item.dateOnly
+                                            ? '' : #temporals.format(item.startAt, 'HH:mm')},
+                                        data-end-time=${item.endAt != null
+                                            ? #temporals.format(item.endAt, 'HH:mm') : ''},
+                                        data-location=${item.location},
+                                        data-meeting-url=${item.meetingUrl}">
 
-                                <div th:replace="~{applications/detail ::
-                                     scheduleCard(${item})}">
+                                <!-- Show a title only when necessary -->
+                                <div class="flex-between linked-schedule-heading"
+                                    th:if="${multiple or item.title != stage.stageName}">
+
+                                    <strong class="schedule-title"
+                                            th:text="${item.title}">
+                                        日程タイトル
+                                    </strong>
+
+                                    <button type="button"
+                                            class="activity-edit"
+                                            data-edit-stage
+                                            data-edit-schedule
+                                            th:if="${multiple}">
+                                        日程編集
+                                    </button>
+
+                                </div>
+
+                                <!-- Schedule date and time -->
+                                <div class="activity-line">
+
+                                    <svg viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="1.7"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        aria-hidden="true">
+
+                                        <rect x="3" y="5"
+                                            width="18" height="16" rx="2"/>
+
+                                        <path d="M16 3v4M8 3v4M3 10h18"/>
+
+                                    </svg>
+
+                                    <span>
+
+                                        <span th:if="${item.dateOnly}"
+                                            th:text="${#temporals.format(
+                                                item.startAt, 'yyyy/MM/dd')}">
+                                        </span>
+
+                                        <span th:unless="${item.dateOnly}"
+                                            th:text="${#temporals.format(
+                                                item.startAt, 'yyyy/MM/dd HH:mm')}">
+                                        </span>
+
+                                        <span th:if="${item.endAt != null}">
+
+                                            ～
+
+                                            <span th:text="${#temporals.format(
+                                                item.endAt, 'HH:mm')}">
+                                            </span>
+
+                                        </span>
+
+                                        <span class="muted"
+                                            th:if="${item.dateOnly}">
+                                            （時間未定）
+                                        </span>
+
+                                    </span>
+
+                                    <span class="muted text-small"
+                                        th:switch="${item.eventType}">
+
+                                        <span th:case="'INTERVIEW'">面接</span>
+                                        <span th:case="'EXAM'">試験</span>
+                                        <span th:case="'BRIEFING'">説明会</span>
+                                        <span th:case="'OTHER'">その他</span>
+
+                                    </span>
+
+                                    <form method="post"
+                                        class="inline-delete"
+                                        th:action="@{/applications/{appId}/detail-schedules/{scheduleId}/delete(
+                                            appId=${jobApplication.id},
+                                            scheduleId=${item.id})}"
+                                        onsubmit="return confirm('この日程を削除しますか？選考ステップは削除されません。');">
+
+                                        <button type="submit"
+                                                class="icon-button delete-icon"
+                                                aria-label="日程を削除"
+                                                title="日程を削除">
+
+                                            <svg viewBox="0 0 24 24"
+                                                width="16"
+                                                height="16"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                stroke-width="1.7"
+                                                stroke-linecap="round"
+                                                stroke-linejoin="round"
+                                                aria-hidden="true">
+
+                                                <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15"/>
+
+                                                <path d="M10 10v7M14 10v7"/>
+
+                                            </svg>
+
+                                        </button>
+
+                                    </form>
+
+                                </div>
+
+                                <!-- Location -->
+                                <div class="activity-line"
+                                    th:if="${item.location != null}">
+
+                                    <svg viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="1.7"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        aria-hidden="true">
+
+                                        <path d="M20 10c0 6-8 11-8 11S4 16 4 10
+                                                a8 8 0 1 1 16 0Z"/>
+
+                                        <circle cx="12" cy="10" r="2.5"/>
+
+                                    </svg>
+
+                                    <span th:text="${item.location}"></span>
+
+                                </div>
+
+                                <!-- Meeting URL -->
+                                <div class="activity-line"
+                                    th:if="${item.meetingUrl != null}">
+
+                                    <svg viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="1.7"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        aria-hidden="true">
+
+                                        <rect x="3" y="6"
+                                            width="12" height="12" rx="2"/>
+
+                                        <path d="m15 10 6-4v12l-6-4"/>
+
+                                    </svg>
+
+                                    <a th:href="${item.meetingUrl}"
+                                    target="_blank"
+                                    rel="noopener noreferrer">
+                                        Web会議リンク
+                                    </a>
+
                                 </div>
 
                             </div>
+
+                            <!-- Result date -->
+                            <div class="activity-line muted"
+                                th:if="${stage.resultAt != null}">
+
+                                <svg viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="1.7"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    aria-hidden="true">
+
+                                    <circle cx="12" cy="12" r="9"/>
+
+                                    <path d="M12 7v5l3 2"/>
+
+                                </svg>
+
+                                <span>
+                                    結果確定：
+
+                                    <span th:text="${#temporals.format(
+                                        stage.resultAt, 'yyyy/MM/dd HH:mm')}">
+                                    </span>
+                                </span>
+
+                            </div>
+
+                            <!-- Remarks -->
+                            <p class="activity-remarks"
+                            th:if="${stage.remarks != null}"
+                            th:text="${stage.remarks}">
+                            </p>
 
                         </div>
 
@@ -495,86 +765,201 @@
 
                     <!-- Standalone activity cards -->
                     <article class="activity-card standalone-schedule"
-                             th:each="item : ${independentSchedules}">
+                            th:each="item : ${independentSchedules}">
 
-                        <!-- Reusable schedule fragment -->
-                        <div class="schedule-card"
-                             th:fragment="scheduleCard(item)">
+                        <!-- Schedule heading -->
+                        <div class="flex-between">
 
-                            <div class="flex-between">
+                            <div class="activity-heading">
 
-                                <div class="activity-heading">
+                                <span class="stage-indicator"></span>
 
-                                    <span class="schedule-title"
-                                          th:text="${item.title}">
-                                        日程タイトル
+                                <h3 th:text="${item.title}">
+                                    日程タイトル
+                                </h3>
+
+                                <span class="status"
+                                    th:switch="${item.eventType}">
+
+                                    <span th:case="'INTERVIEW'">面接</span>
+                                    <span th:case="'EXAM'">試験</span>
+                                    <span th:case="'BRIEFING'">説明会</span>
+                                    <span th:case="'OTHER'">その他</span>
+
+                                    <span th:case="*"
+                                        th:text="${item.eventType}">
                                     </span>
 
-                                    <span class="status"
-                                          th:switch="${item.eventType}">
+                                </span>
 
-                                        <span th:case="'INTERVIEW'">面接</span>
-                                        <span th:case="'EXAM'">試験</span>
-                                        <span th:case="'BRIEFING'">説明会</span>
-                                        <span th:case="'OTHER'">その他</span>
-                                        <span th:case="*"
-                                              th:text="${item.eventType}">
+                            </div>
+
+                            <!-- Schedule action menu -->
+                            <details class="action-menu activity-menu">
+
+                                <summary class="icon-button"
+                                        aria-label="日程の操作">
+
+                                    <svg viewBox="0 0 24 24"
+                                        width="20"
+                                        height="20"
+                                        fill="currentColor"
+                                        aria-hidden="true">
+
+                                        <circle cx="5" cy="12" r="1.7"/>
+                                        <circle cx="12" cy="12" r="1.7"/>
+                                        <circle cx="19" cy="12" r="1.7"/>
+
+                                    </svg>
+
+                                </summary>
+
+                                <div class="menu-items">
+
+                                    <!-- Edit schedule -->
+                                    <button type="button"
+                                            class="menu-action"
+                                            data-edit-detail-schedule
+                                            th:attr="data-title=${item.title},
+                                                    data-event-type=${item.eventType},
+                                                    data-event-date=${#temporals.format(
+                                                        item.startAt, 'yyyy-MM-dd')},
+                                                    data-start-time=${item.dateOnly
+                                                        ? '' : #temporals.format(
+                                                            item.startAt, 'HH:mm')},
+                                                    data-end-time=${item.endAt != null
+                                                        ? #temporals.format(
+                                                            item.endAt, 'HH:mm') : ''},
+                                                    data-location=${item.location},
+                                                    data-meeting-url=${item.meetingUrl},
+                                                    data-edit-action=@{/applications/{appId}/detail-schedules/{scheduleId}(
+                                                        appId=${jobApplication.id},
+                                                        scheduleId=${item.id})}">
+
+                                        編集
+
+                                    </button>
+
+                                    <div class="menu-divider"></div>
+
+                                    <!-- Delete schedule -->
+                                    <form method="post"
+                                        th:action="@{/applications/{appId}/detail-schedules/{scheduleId}/delete(
+                                            appId=${jobApplication.id},
+                                            scheduleId=${item.id})}"
+                                        onsubmit="return confirm('この日程を削除しますか？');">
+
+                                        <button type="submit"
+                                                class="menu-action danger-action">
+                                            日程を削除
+                                        </button>
+
+                                    </form>
+
+                                </div>
+
+                            </details>
+
+                        </div>
+
+                        <!-- Schedule information -->
+                        <div class="activity-body">
+
+                            <!-- Date and time -->
+                            <div class="activity-line">
+
+                                <svg viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="1.7"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    aria-hidden="true">
+
+                                    <rect x="3" y="5"
+                                        width="18" height="16" rx="2"/>
+
+                                    <path d="M16 3v4M8 3v4M3 10h18"/>
+
+                                </svg>
+
+                                <span>
+
+                                    <span th:if="${item.dateOnly}"
+                                        th:text="${#temporals.format(
+                                            item.startAt, 'yyyy/MM/dd')}">
+                                    </span>
+
+                                    <span th:unless="${item.dateOnly}"
+                                        th:text="${#temporals.format(
+                                            item.startAt, 'yyyy/MM/dd HH:mm')}">
+                                    </span>
+
+                                    <span th:if="${item.endAt != null}">
+
+                                        ～
+
+                                        <span th:text="${#temporals.format(
+                                            item.endAt, 'HH:mm')}">
                                         </span>
 
                                     </span>
 
-                                </div>
+                                    <span class="muted"
+                                        th:if="${item.dateOnly}">
+                                        （時間未定）
+                                    </span>
 
-                                <a class="activity-edit"
-                                   th:href="@{/applications/{appId}/schedules/{scheduleId}/edit(
-                                       appId=${jobApplication.id},
-                                       scheduleId=${item.id})}">
-                                    編集
-                                </a>
+                                </span>
 
                             </div>
 
-                            <!-- Schedule date and time -->
-                            <p class="schedule-date">
+                            <!-- Location -->
+                            <div class="activity-line"
+                                th:if="${item.location != null}">
 
-                                <span th:if="${item.dateOnly}"
-                                      th:text="${#temporals.format(
-                                          item.startAt, 'yyyy/MM/dd')}">
-                                </span>
+                                <svg viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="1.7"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    aria-hidden="true">
 
-                                <span th:unless="${item.dateOnly}"
-                                      th:text="${#temporals.format(
-                                          item.startAt, 'yyyy/MM/dd HH:mm')}">
-                                </span>
+                                    <path d="M20 10c0 6-8 11-8 11S4 16 4 10
+                                            a8 8 0 1 1 16 0Z"/>
 
-                                <span th:if="${item.endAt != null}">
-                                    ～
-                                    <span th:text="${#temporals.format(
-                                        item.endAt, 'HH:mm')}">
-                                    </span>
-                                </span>
+                                    <circle cx="12" cy="10" r="2.5"/>
 
-                                <span class="muted text-small"
-                                      th:if="${item.dateOnly}">
-                                    （時間未定）
-                                </span>
+                                </svg>
 
-                            </p>
+                                <span th:text="${item.location}"></span>
 
-                            <!-- Optional schedule details -->
-                            <div class="schedule-meta"
-                                 th:if="${item.location != null
-                                     or item.meetingUrl != null}">
+                            </div>
 
-                                <span th:if="${item.location != null}"
-                                      th:text="${item.location}">
-                                </span>
+                            <!-- Meeting URL -->
+                            <div class="activity-line"
+                                th:if="${item.meetingUrl != null}">
 
-                                <a th:if="${item.meetingUrl != null}"
-                                   th:href="${item.meetingUrl}"
-                                   target="_blank"
-                                   rel="noopener noreferrer">
-                                    Web会議リンク ↗
+                                <svg viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="1.7"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    aria-hidden="true">
+
+                                    <rect x="3" y="6"
+                                        width="12" height="12" rx="2"/>
+
+                                    <path d="m15 10 6-4v12l-6-4"/>
+
+                                </svg>
+
+                                <a th:href="${item.meetingUrl}"
+                                target="_blank"
+                                rel="noopener noreferrer">
+                                    Web会議リンク
                                 </a>
 
                             </div>
@@ -593,8 +978,15 @@
 
 </div>
 
+<!-- Selection planning dialog -->
 <div th:replace="~{fragments/selection-planning :: planningDialog}">
 </div>
+
+<!-- Schedule dialog -->
+<div th:replace="~{fragments/schedule-dialog :: scheduleDialog}">
+</div>
+
+<script th:src="@{/js/activity-order.js}"></script>
 
 <script>
     const basicInfoDialog =

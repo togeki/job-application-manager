@@ -28,6 +28,8 @@ import com.togeki.jobmanager.schedule.ScheduleService;
 import com.togeki.jobmanager.selection.SelectionPlanningForm;
 import com.togeki.jobmanager.selection.SelectionPlanningService;
 
+import com.togeki.jobmanager.schedule.DetailScheduleForm;
+
 @Controller
 @RequestMapping("/applications")
 public class ApplicationController {
@@ -154,6 +156,29 @@ public class ApplicationController {
                     new SelectionPlanningForm());
         }
 
+        // Restore the edit mode after validation errors
+        Long editingStageId =
+                (Long) model.getAttribute("planningEditStageId");
+
+        if (editingStageId != null) {
+
+            boolean stageOnly =
+                    model.getAttribute("planningEditScheduleId") == null
+                    && !schedulesByStage
+                            .getOrDefault(editingStageId, List.of())
+                            .isEmpty();
+
+            model.addAttribute("planningStageOnly", stageOnly);
+        }
+
+        // Initialize the schedule dialog form
+        if (!model.containsAttribute("detailScheduleForm")) {
+
+            model.addAttribute(
+                    "detailScheduleForm",
+                    new DetailScheduleForm());
+        }
+
         return "applications/detail";
     }
 
@@ -228,6 +253,7 @@ public class ApplicationController {
     @PostMapping("/{id}/selection-planning")
     public String createSelectionPlanning(
             @PathVariable Long id,
+            @RequestParam(required = false) Long beforeStageId,
             @Valid @ModelAttribute("planningForm")
             SelectionPlanningForm form,
             BindingResult result,
@@ -235,6 +261,10 @@ public class ApplicationController {
             RedirectAttributes redirectAttributes) {
 
         getApplicationOr404(id);
+
+        // Preserve the insertion position after validation errors
+        model.addAttribute(
+                "planningBeforeStageId", beforeStageId);
 
         if (result.hasErrors()) {
 
@@ -246,7 +276,7 @@ public class ApplicationController {
 
         try {
 
-            planningService.create(id, form);
+            planningService.create(id, form, beforeStageId);
 
         } catch (NoSuchElementException ex) {
 
@@ -283,7 +313,7 @@ public class ApplicationController {
             return renderDetail(id, model);
         }
 
-        String message = form.isAddSchedule()
+        String message = form.hasSchedule()
                 ? "選考ステップと日程を登録しました。"
                 : "選考ステップを登録しました。";
 
@@ -291,6 +321,265 @@ public class ApplicationController {
                 "successMessage", message);
 
         return "redirect:/applications/" + id;
+    }
+
+    // Create a schedule from the application detail page
+    @PostMapping("/{id}/detail-schedules")
+    public String createDetailSchedule(
+            @PathVariable Long id,
+            @RequestParam(required = false) Long stageId,
+            @Valid @ModelAttribute("detailScheduleForm")
+            DetailScheduleForm form,
+            BindingResult result,
+            Model model,
+            RedirectAttributes redirectAttributes) {
+
+        getApplicationOr404(id);
+
+        return saveDetailSchedule(
+                id, null, stageId, form,
+                result, model, redirectAttributes);
+    }
+
+    // Update an existing schedule from the detail page
+    @PostMapping("/{id}/detail-schedules/{scheduleId}")
+    public String updateDetailSchedule(
+            @PathVariable Long id,
+            @PathVariable Long scheduleId,
+            @Valid @ModelAttribute("detailScheduleForm")
+            DetailScheduleForm form,
+            BindingResult result,
+            Model model,
+            RedirectAttributes redirectAttributes) {
+
+        getApplicationOr404(id);
+
+        Schedule schedule =
+                getDetailScheduleOr404(id, scheduleId);
+
+        // Preserve the existing stage association
+        Long stageId = schedule.getSelectionStage() == null
+                ? null
+                : schedule.getSelectionStage().getId();
+
+        return saveDetailSchedule(
+                id, scheduleId, stageId, form,
+                result, model, redirectAttributes);
+    }
+
+    // Shared create and update logic
+    private String saveDetailSchedule(
+            Long applicationId,
+            Long scheduleId,
+            Long stageId,
+            DetailScheduleForm form,
+            BindingResult result,
+            Model model,
+            RedirectAttributes redirectAttributes) {
+
+        SelectionStage stage = stageId == null
+                ? null
+                : getDetailStageOr404(applicationId, stageId);
+
+        if (!result.hasErrors()) {
+
+            try {
+
+                if (scheduleId == null) {
+
+                    scheduleService.create(
+                            applicationId,
+                            stageId,
+                            form.getTitle(),
+                            form.getEventType(),
+                            form.toStartAt(),
+                            form.toEndAt(),
+                            form.isDateOnly(),
+                            form.getMeetingUrl(),
+                            form.getLocation());
+
+                } else {
+
+                    scheduleService.update(
+                            applicationId,
+                            scheduleId,
+                            stageId,
+                            form.getTitle(),
+                            form.getEventType(),
+                            form.toStartAt(),
+                            form.toEndAt(),
+                            form.isDateOnly(),
+                            form.getMeetingUrl(),
+                            form.getLocation());
+                }
+
+            } catch (NoSuchElementException ex) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Related record not found", ex);
+
+            } catch (IllegalArgumentException ex) {
+
+                if ("Invalid meeting URL."
+                        .equals(ex.getMessage())) {
+
+                    result.rejectValue(
+                            "meetingUrl",
+                            "invalid",
+                            "Web会議URLを確認してください。");
+
+                } else {
+
+                    result.reject(
+                            "invalid",
+                            "日程の入力内容を確認してください。");
+                }
+            }
+        }
+
+        // Reopen the same dialog after validation errors
+        if (result.hasErrors()) {
+
+            model.addAttribute(
+                    "detailScheduleDialogOpen", true);
+
+            model.addAttribute(
+                    "detailScheduleEditId", scheduleId);
+
+            model.addAttribute(
+                    "detailScheduleStageId", stageId);
+
+            model.addAttribute(
+                    "detailScheduleStageName",
+                    stage == null ? null : stage.getStageName());
+
+            return renderDetail(applicationId, model);
+        }
+
+        redirectAttributes.addFlashAttribute(
+                "successMessage",
+                scheduleId == null
+                        ? "日程を登録しました。"
+                        : "日程を更新しました。");
+
+        return "redirect:/applications/" + applicationId;
+    }
+
+    // Delete a schedule without deleting its selection stage
+    @PostMapping("/{id}/detail-schedules/{scheduleId}/delete")
+    public String deleteDetailSchedule(
+            @PathVariable Long id,
+            @PathVariable Long scheduleId,
+            RedirectAttributes redirectAttributes) {
+
+        getDetailScheduleOr404(id, scheduleId);
+
+        scheduleService.delete(id, scheduleId);
+
+        redirectAttributes.addFlashAttribute(
+                "successMessage",
+                "日程を削除しました。");
+
+        return "redirect:/applications/" + id;
+    }
+
+    // Delete a selection stage from the detail page
+    @PostMapping("/{id}/detail-stages/{stageId}/delete")
+    public String deleteDetailStage(
+            @PathVariable Long id,
+            @PathVariable Long stageId,
+            RedirectAttributes redirectAttributes) {
+
+        getDetailStageOr404(id, stageId);
+
+        try {
+
+            stageService.delete(id, stageId);
+
+            redirectAttributes.addFlashAttribute(
+                    "successMessage",
+                    "選考ステップを削除しました。");
+
+        } catch (IllegalStateException ex) {
+
+            redirectAttributes.addFlashAttribute(
+                    "errorMessage",
+                    "関連する日程や記録があります。"
+                    + "関連データを削除してからお試しください。");
+        }
+
+        return "redirect:/applications/" + id;
+    }
+
+    // Persist the selection stage display order
+    @PostMapping("/{id}/detail-stages/reorder")
+    public String reorderDetailStages(
+            @PathVariable Long id,
+            @RequestParam("stageIds") List<Long> stageIds,
+            RedirectAttributes redirectAttributes) {
+
+        getApplicationOr404(id);
+
+        try {
+
+            stageService.reorder(id, stageIds);
+
+            redirectAttributes.addFlashAttribute(
+                    "successMessage",
+                    "選考順を更新しました。");
+
+        } catch (NoSuchElementException ex) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Application not found", ex);
+
+        } catch (IllegalArgumentException ex) {
+
+            redirectAttributes.addFlashAttribute(
+                    "errorMessage",
+                    "選考順を更新できませんでした。"
+                    + "最新の情報を確認してください。");
+        }
+
+        return "redirect:/applications/" + id;
+    }
+
+    // Verify schedule ownership
+    private Schedule getDetailScheduleOr404(
+            Long applicationId,
+            Long scheduleId) {
+
+        try {
+
+            return scheduleService.findById(
+                    applicationId, scheduleId);
+
+        } catch (NoSuchElementException ex) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Schedule not found", ex);
+        }
+    }
+
+    // Verify stage ownership
+    private SelectionStage getDetailStageOr404(
+            Long applicationId,
+            Long stageId) {
+
+        try {
+
+            return stageService.findById(
+                    applicationId, stageId);
+
+        } catch (NoSuchElementException ex) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Selection stage not found", ex);
+        }
     }
 
     // 2. New application form
@@ -302,6 +591,88 @@ public class ApplicationController {
                 new ApplicationForm());
 
         return prepareForm(model, false, null);
+    }
+
+    // Update a selection stage and its schedule
+    @PostMapping("/{id}/selection-planning/{stageId}")
+    public String updateSelectionPlanning(
+            @PathVariable Long id,
+            @PathVariable Long stageId,
+            @RequestParam(required = false) Long scheduleId,
+            @Valid @ModelAttribute("planningForm")
+            SelectionPlanningForm form,
+            BindingResult result,
+            Model model,
+            RedirectAttributes redirectAttributes) {
+
+        getApplicationOr404(id);
+
+        try {
+
+            // Verify the stage exists in this application
+            stageService.findById(id, stageId);
+
+            if (!result.hasErrors()) {
+                planningService.update(
+                        id, stageId, scheduleId, form);
+            }
+
+        } catch (NoSuchElementException ex) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Selection stage or schedule not found", ex);
+
+        } catch (IllegalArgumentException ex) {
+
+            if ("Invalid meeting URL.".equals(ex.getMessage())) {
+
+                result.rejectValue(
+                        "meetingUrl",
+                        "invalid",
+                        "Web会議URLを確認してください。");
+
+            } else if ("Existing schedule requires an event date."
+                    .equals(ex.getMessage())) {
+
+                result.rejectValue(
+                        "eventDate",
+                        "required",
+                        "登録済みの日程には実施日が必要です。");
+
+            } else if ("Select an existing schedule to update."
+                    .equals(ex.getMessage())) {
+
+                result.reject(
+                        "scheduleConflict",
+                        "登録済みの日程があります。日程を選択して編集してください。");
+
+            } else {
+
+                result.reject(
+                        "invalid",
+                        "入力内容を確認してください。");
+            }
+        }
+
+        if (result.hasErrors()) {
+
+            model.addAttribute("planningDialogOpen", true);
+
+            model.addAttribute(
+                    "planningEditStageId", stageId);
+
+            model.addAttribute(
+                    "planningEditScheduleId", scheduleId);
+
+            return renderDetail(id, model);
+        }
+
+        redirectAttributes.addFlashAttribute(
+                "successMessage",
+                "選考ステップを更新しました。");
+
+        return "redirect:/applications/" + id;
     }
 
     // 3. Create application
