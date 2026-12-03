@@ -25,6 +25,9 @@ import com.togeki.jobmanager.selection.SelectionStageService;
 import com.togeki.jobmanager.schedule.Schedule;
 import com.togeki.jobmanager.schedule.ScheduleService;
 
+import com.togeki.jobmanager.selection.SelectionPlanningForm;
+import com.togeki.jobmanager.selection.SelectionPlanningService;
+
 @Controller
 @RequestMapping("/applications")
 public class ApplicationController {
@@ -34,19 +37,22 @@ public class ApplicationController {
     private final SelectionStageService stageService;
     private final ScheduleService scheduleService;
     private final ApplicationBasicInfoService basicInfoService;
+    private final SelectionPlanningService planningService;
 
     public ApplicationController(
             ApplicationService applicationService,
             CompanyService companyService,
             SelectionStageService stageService,
             ScheduleService scheduleService,
-            ApplicationBasicInfoService basicInfoService) {
+            ApplicationBasicInfoService basicInfoService,
+            SelectionPlanningService planningService) {
 
-        this.applicationService = applicationService;
-        this.companyService = companyService;
-        this.stageService = stageService;
-        this.scheduleService = scheduleService;
-        this.basicInfoService = basicInfoService;
+    this.applicationService = applicationService;
+    this.companyService = companyService;
+    this.stageService = stageService;
+    this.scheduleService = scheduleService;
+    this.basicInfoService = basicInfoService;
+    this.planningService = planningService;
     }
 
     // 1. Application list
@@ -140,6 +146,14 @@ public class ApplicationController {
         model.addAttribute(
                 "statusOptions", applicationStatusOptions());
 
+        // Initialize the selection planning form
+        if (!model.containsAttribute("planningForm")) {
+
+            model.addAttribute(
+                    "planningForm",
+                    new SelectionPlanningForm());
+        }
+
         return "applications/detail";
     }
 
@@ -210,6 +224,74 @@ public class ApplicationController {
         return "redirect:/applications/" + id;
     }
 
+    // Create a selection stage with an optional schedule
+    @PostMapping("/{id}/selection-planning")
+    public String createSelectionPlanning(
+            @PathVariable Long id,
+            @Valid @ModelAttribute("planningForm")
+            SelectionPlanningForm form,
+            BindingResult result,
+            Model model,
+            RedirectAttributes redirectAttributes) {
+
+        getApplicationOr404(id);
+
+        if (result.hasErrors()) {
+
+            model.addAttribute(
+                    "planningDialogOpen", true);
+
+            return renderDetail(id, model);
+        }
+
+        try {
+
+            planningService.create(id, form);
+
+        } catch (NoSuchElementException ex) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Application not found", ex);
+
+        } catch (IllegalArgumentException ex) {
+
+            if ("Invalid meeting URL.".equals(ex.getMessage())) {
+
+                result.rejectValue(
+                        "meetingUrl",
+                        "invalid",
+                        "Web会議URLを確認してください。");
+
+            } else if ("Sort order is already used."
+                    .equals(ex.getMessage())) {
+
+                result.reject(
+                        "duplicateOrder",
+                        "表示順が重複しました。もう一度お試しください。");
+
+            } else {
+
+                result.reject(
+                        "invalid",
+                        "入力内容を確認してください。");
+            }
+
+            model.addAttribute(
+                    "planningDialogOpen", true);
+
+            return renderDetail(id, model);
+        }
+
+        String message = form.isAddSchedule()
+                ? "選考ステップと日程を登録しました。"
+                : "選考ステップを登録しました。";
+
+        redirectAttributes.addFlashAttribute(
+                "successMessage", message);
+
+        return "redirect:/applications/" + id;
+    }
 
     // 2. New application form
     @GetMapping("/new")

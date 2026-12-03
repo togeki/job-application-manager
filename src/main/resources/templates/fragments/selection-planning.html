@@ -1,0 +1,380 @@
+
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<div th:fragment="planningDialog">
+
+    <dialog id="planningDialog"
+            class="modal"
+            aria-labelledby="planningDialogTitle"
+            th:attr="data-open=${planningDialogOpen}">
+
+        <form method="post"
+              th:object="${planningForm}"
+              th:action="@{/applications/{id}/selection-planning(
+                  id=${jobApplication.id})}">
+
+            <!-- Dialog header -->
+            <div class="modal-header">
+
+                <h2 id="planningDialogTitle">
+                    選考ステップ追加
+                </h2>
+
+                <button type="button"
+                        class="modal-close"
+                        data-close-planning
+                        aria-label="閉じる">
+                    ×
+                </button>
+
+            </div>
+
+            <!-- Dialog body -->
+            <div class="modal-body">
+
+                <!-- Validation errors -->
+                <div class="error"
+                     th:if="${#fields.hasAnyErrors()}">
+
+                    <p th:each="message : ${#fields.allErrors()}"
+                       th:text="${message}">
+                    </p>
+
+                </div>
+
+                <!-- Stage name -->
+                <div class="field">
+
+                    <label for="stageName">
+                        選考ステップ名
+                        <span class="required">*</span>
+                    </label>
+
+                    <input id="stageName"
+                           type="text"
+                           th:field="*{stageName}"
+                           maxlength="100"
+                           placeholder="例：一次面接"
+                           required>
+
+                </div>
+
+                <!-- Stage status -->
+                <div class="field">
+
+                    <label for="planningStatus">
+                        選考状況
+                    </label>
+
+                    <select id="planningStatus"
+                            th:field="*{status}"
+                            required>
+
+                        <option value="PENDING">未実施</option>
+                        <option value="IN_PROGRESS">進行中</option>
+                        <option value="WAITING_RESULT">結果待ち</option>
+                        <option value="PASSED">通過</option>
+                        <option value="FAILED">不合格</option>
+                        <option value="SKIPPED">省略</option>
+
+                    </select>
+
+                </div>
+
+                <!-- Result date -->
+                <div class="field">
+
+                    <label for="resultAt">
+                        結果確定日時（任意）
+                    </label>
+
+                    <input id="resultAt"
+                           type="datetime-local"
+                           step="60"
+                           th:field="*{resultAt}">
+
+                </div>
+
+                <!-- Remarks -->
+                <div class="field">
+
+                    <label for="stageRemarks">
+                        備考
+                    </label>
+
+                    <textarea id="stageRemarks"
+                              th:field="*{remarks}"
+                              maxlength="10000"
+                              placeholder="選考内容や注意事項">
+                    </textarea>
+
+                </div>
+
+                <!-- Optional schedule -->
+                <section class="form-section">
+
+                    <h3 class="form-section-title">
+                        日程
+                    </h3>
+
+                    <label>
+
+                        <input type="checkbox"
+                               id="planningAddSchedule"
+                               th:field="*{addSchedule}">
+
+                        日程も登録する
+
+                    </label>
+
+                    <div id="planningScheduleFields">
+
+                        <br>
+
+                        <!-- Event type -->
+                        <div class="field">
+
+                            <label for="planningEventType">
+                                日程種別
+                            </label>
+
+                            <select id="planningEventType"
+                                    th:field="*{eventType}">
+
+                                <option value="INTERVIEW">面接</option>
+                                <option value="EXAM">試験</option>
+                                <option value="BRIEFING">説明会</option>
+                                <option value="OTHER">その他</option>
+
+                            </select>
+
+                        </div>
+
+                        <!-- Event date -->
+                        <div class="field">
+
+                            <label for="planningEventDate">
+                                実施日
+                                <span class="required">*</span>
+                            </label>
+
+                            <input id="planningEventDate"
+                                   type="date"
+                                   th:field="*{eventDate}">
+
+                        </div>
+
+                        <!-- Date-only option -->
+                        <label>
+
+                            <input type="checkbox"
+                                   id="planningDateOnly"
+                                   th:field="*{dateOnly}">
+
+                            時間未定（日付のみ登録）
+
+                        </label>
+
+                        <!-- Time fields -->
+                        <div id="planningTimeFields">
+
+                            <br>
+
+                            <div class="form-grid">
+
+                                <div class="field">
+
+                                    <label for="planningStartTime">
+                                        開始時刻
+                                        <span class="required">*</span>
+                                    </label>
+
+                                    <input id="planningStartTime"
+                                           type="time"
+                                           step="60"
+                                           th:field="*{startTime}">
+
+                                </div>
+
+                                <div class="field">
+
+                                    <label for="planningEndTime">
+                                        終了時刻（任意）
+                                    </label>
+
+                                    <input id="planningEndTime"
+                                           type="time"
+                                           step="60"
+                                           th:field="*{endTime}">
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                        <!-- Meeting URL -->
+                        <div class="field">
+
+                            <label for="planningMeetingUrl">
+                                Web面接・会議URL
+                            </label>
+
+                            <input id="planningMeetingUrl"
+                                   type="url"
+                                   th:field="*{meetingUrl}"
+                                   maxlength="2048"
+                                   placeholder="https://">
+
+                        </div>
+
+                        <!-- Location -->
+                        <div class="field">
+
+                            <label for="planningLocation">
+                                場所
+                            </label>
+
+                            <input id="planningLocation"
+                                   type="text"
+                                   th:field="*{location}"
+                                   maxlength="255"
+                                   placeholder="オンライン / 本社">
+
+                        </div>
+
+                    </div>
+
+                </section>
+
+            </div>
+
+            <!-- Dialog footer -->
+            <div class="modal-footer">
+
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-close-planning>
+
+                    キャンセル
+
+                </button>
+
+                <button type="submit"
+                        class="btn btn-primary">
+
+                    登録する
+
+                </button>
+
+            </div>
+
+        </form>
+
+    </dialog>
+
+    <script>
+        (() => {
+
+            const dialog =
+                document.getElementById("planningDialog");
+
+            const form =
+                dialog.querySelector("form");
+
+            const openButton =
+                document.getElementById("openPlanningDialog");
+
+            const addSchedule =
+                document.getElementById("planningAddSchedule");
+
+            const scheduleFields =
+                document.getElementById("planningScheduleFields");
+
+            const eventDate =
+                document.getElementById("planningEventDate");
+
+            const dateOnly =
+                document.getElementById("planningDateOnly");
+
+            const timeFields =
+                document.getElementById("planningTimeFields");
+
+            const startTime =
+                document.getElementById("planningStartTime");
+
+            const endTime =
+                document.getElementById("planningEndTime");
+
+            // Synchronize the optional schedule fields
+            function updateFields() {
+
+                const enabled = addSchedule.checked;
+
+                scheduleFields.hidden = !enabled;
+
+                scheduleFields
+                    .querySelectorAll("input, select, textarea")
+                    .forEach(input => {
+                        input.disabled = !enabled;
+                    });
+
+                eventDate.required = enabled;
+
+                const showTime =
+                    enabled && !dateOnly.checked;
+
+                timeFields.hidden = !showTime;
+
+                startTime.disabled = !showTime;
+                endTime.disabled = !showTime;
+
+                startTime.required = showTime;
+            }
+
+            openButton.addEventListener("click", () => {
+
+                updateFields();
+                dialog.showModal();
+            });
+
+            addSchedule.addEventListener(
+                "change", updateFields);
+
+            dateOnly.addEventListener(
+                "change", updateFields);
+
+            dialog
+                .querySelectorAll("[data-close-planning]")
+                .forEach(button => {
+
+                    button.addEventListener("click", () => {
+
+                        dialog.close();
+                    });
+                });
+
+            // Reset unsaved inputs
+            dialog.addEventListener("close", () => {
+
+                form.reset();
+                updateFields();
+            });
+
+            updateFields();
+
+            // Reopen after server-side validation errors
+            if (dialog.dataset.open === "true") {
+
+                dialog.showModal();
+            }
+
+        })();
+    </script>
+
+</div>
+
+</body>
+</html>
