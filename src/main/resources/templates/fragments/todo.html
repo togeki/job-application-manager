@@ -1,0 +1,525 @@
+
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!-- Task panel -->
+<section class="panel"
+         id="taskPanel"
+         th:fragment="todoPanel">
+
+    <div class="flex-between section-header">
+
+        <div>
+            <h2>タスク</h2>
+
+            <p class="muted text-small">
+                提出期限や選考の準備を管理します。
+            </p>
+        </div>
+
+        <button type="button"
+                class="btn btn-primary"
+                id="openTodoDialog">
+            ＋ タスク追加
+        </button>
+
+    </div>
+
+    <!-- Empty state -->
+    <div class="empty-state"
+         th:if="${#lists.isEmpty(todos)}">
+
+        タスクがまだ登録されていません。
+
+    </div>
+
+    <!-- Task list -->
+    <div class="todo-list">
+
+        <article class="todo-item"
+                 th:each="todo : ${todos}"
+                 th:classappend="${todo.completed
+                     ? 'is-completed' : ''}">
+
+            <!-- Completion button -->
+            <form method="post"
+                  class="todo-completion-form"
+                  th:action="@{/applications/{appId}/todos/{todoId}/completion(
+                      appId=${jobApplication.id},
+                      todoId=${todo.id})}">
+
+                <input type="hidden"
+                       name="completed"
+                       th:value="${!todo.completed}">
+
+                <button type="submit"
+                        class="todo-check"
+                        th:attr="aria-pressed=${todo.completed},
+                                 aria-label=${todo.completed
+                                     ? '未完了に戻す'
+                                     : '完了にする'},
+                                 title=${todo.completed
+                                     ? '未完了に戻す'
+                                     : '完了にする'}">
+
+                    <svg th:if="${todo.completed}"
+                         viewBox="0 0 24 24"
+                         width="17"
+                         height="17"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="2.5"
+                         stroke-linecap="round"
+                         stroke-linejoin="round"
+                         aria-hidden="true">
+
+                        <path d="m5 12 4 4L19 6"/>
+
+                    </svg>
+
+                </button>
+
+            </form>
+
+            <!-- Task information -->
+            <div class="todo-content">
+
+                <h3 class="todo-title"
+                    th:text="${todo.title}">
+                    タスク名
+                </h3>
+
+                <div class="todo-meta">
+
+                    <!-- Deadline -->
+                    <span th:if="${todo.dueAt != null}">
+
+                        締切：
+
+                        <span th:if="${todo.dueDateOnly}"
+                              th:text="${#temporals.format(
+                                  todo.dueAt, 'yyyy/MM/dd')}">
+                        </span>
+
+                        <span th:unless="${todo.dueDateOnly}"
+                              th:text="${#temporals.format(
+                                  todo.dueAt, 'yyyy/MM/dd HH:mm')}">
+                        </span>
+
+                    </span>
+
+                    <span th:if="${todo.dueAt == null}">
+                        締切なし
+                    </span>
+
+                    <!-- Associated selection stage -->
+                    <span class="todo-stage-label"
+                          th:if="${todo.selectionStage != null}"
+                          th:text="${todo.selectionStage.stageName}">
+                        選考ステップ名
+                    </span>
+
+                </div>
+
+                <!-- Description -->
+                <p class="todo-description"
+                   th:if="${todo.description != null}"
+                   th:text="${todo.description}">
+                </p>
+
+                <!-- Completion time -->
+                <p class="muted text-small"
+                   th:if="${todo.completedAt != null}">
+
+                    完了：
+
+                    <span th:text="${#temporals.format(
+                        todo.completedAt, 'yyyy/MM/dd HH:mm')}">
+                    </span>
+
+                </p>
+
+            </div>
+
+            <!-- Task action menu -->
+            <details class="action-menu activity-menu">
+
+                <summary class="icon-button"
+                         aria-label="タスクの操作">
+
+                    <svg viewBox="0 0 24 24"
+                         width="20"
+                         height="20"
+                         fill="currentColor"
+                         aria-hidden="true">
+
+                        <circle cx="5" cy="12" r="1.7"/>
+                        <circle cx="12" cy="12" r="1.7"/>
+                        <circle cx="19" cy="12" r="1.7"/>
+
+                    </svg>
+
+                </summary>
+
+                <div class="menu-items">
+
+                    <!-- Edit task -->
+                    <button type="button"
+                            class="menu-action"
+                            data-edit-todo
+                            th:attr="data-title=${todo.title},
+                                     data-description=${todo.description},
+                                     data-stage-id=${todo.selectionStage != null
+                                         ? todo.selectionStage.id : ''},
+                                     data-due-date=${todo.dueAt != null
+                                         ? #temporals.format(
+                                             todo.dueAt, 'yyyy-MM-dd') : ''},
+                                     data-due-time=${todo.dueAt != null
+                                         and !todo.dueDateOnly
+                                         ? #temporals.format(
+                                             todo.dueAt, 'HH:mm') : ''},
+                                     data-edit-action=@{/applications/{appId}/todos/{todoId}(
+                                         appId=${jobApplication.id},
+                                         todoId=${todo.id})}">
+
+                        編集
+
+                    </button>
+
+                    <div class="menu-divider"></div>
+
+                    <!-- Delete task -->
+                    <form method="post"
+                          th:action="@{/applications/{appId}/todos/{todoId}/delete(
+                              appId=${jobApplication.id},
+                              todoId=${todo.id})}"
+                          onsubmit="return confirm('このタスクを削除しますか？');">
+
+                        <button type="submit"
+                                class="menu-action danger-action">
+                            削除
+                        </button>
+
+                    </form>
+
+                </div>
+
+            </details>
+
+        </article>
+
+    </div>
+
+</section>
+
+
+<!-- Task dialog -->
+<div th:fragment="todoDialog">
+
+    <dialog id="todoDialog"
+            class="modal"
+            aria-labelledby="todoDialogTitle"
+            th:attr="data-open=${todoDialogOpen}">
+
+        <form method="post"
+              th:object="${todoForm}"
+              th:attr="data-create-action=@{/applications/{id}/todos(
+                  id=${jobApplication.id})}"
+              th:action="${todoEditId == null}
+                  ? @{/applications/{id}/todos(
+                      id=${jobApplication.id})}
+                  : @{/applications/{id}/todos/{todoId}(
+                      id=${jobApplication.id},
+                      todoId=${todoEditId})}">
+
+            <!-- Dialog header -->
+            <div class="modal-header">
+
+                <h2 id="todoDialogTitle"
+                    th:text="${todoEditId == null
+                        ? 'タスク追加' : 'タスク編集'}">
+
+                    タスク追加
+
+                </h2>
+
+                <button type="button"
+                        class="modal-close"
+                        data-close-todo
+                        aria-label="閉じる">
+                    ×
+                </button>
+
+            </div>
+
+            <!-- Dialog body -->
+            <div class="modal-body">
+
+                <!-- Validation errors -->
+                <div id="todoErrors"
+                     class="error"
+                     th:if="${#fields.hasAnyErrors()}">
+
+                    <p th:each="message : ${#fields.allErrors()}"
+                       th:text="${message}">
+                    </p>
+
+                </div>
+
+                <!-- Task title -->
+                <div class="field">
+
+                    <label for="todoTitle">
+                        タスク名
+                        <span class="required">*</span>
+                    </label>
+
+                    <input id="todoTitle"
+                           type="text"
+                           th:field="*{title}"
+                           maxlength="200"
+                           placeholder="例：履歴書を提出する"
+                           required>
+
+                </div>
+
+                <!-- Optional selection stage -->
+                <div class="field">
+
+                    <label for="todoStage">
+                        関連する選考ステップ
+                    </label>
+
+                    <select id="todoStage"
+                            th:field="*{selectionStageId}">
+
+                        <option value="">
+                            関連なし
+                        </option>
+
+                        <option th:each="stage : ${stages}"
+                                th:value="${stage.id}"
+                                th:text="${stage.stageName}">
+                        </option>
+
+                    </select>
+
+                </div>
+
+                <!-- Optional deadline -->
+                <div class="form-grid">
+
+                    <div class="field">
+
+                        <label for="todoDueDate">
+                            締切日
+                        </label>
+
+                        <input id="todoDueDate"
+                               type="date"
+                               th:field="*{dueDate}">
+
+                    </div>
+
+                    <div class="field">
+
+                        <label for="todoDueTime">
+                            締切時刻
+                        </label>
+
+                        <input id="todoDueTime"
+                               type="time"
+                               step="60"
+                               th:field="*{dueTime}">
+
+                    </div>
+
+                </div>
+
+                <p class="form-hint">
+                    締切がない場合は空欄にしてください。
+                    日付のみを入力した場合は、
+                    その日の終了までが締切となります。
+                </p>
+
+                <!-- Task description -->
+                <div class="field todo-description-field">
+
+                    <label for="todoDescription">
+                        詳細・備考
+                    </label>
+
+                    <textarea id="todoDescription"
+                              th:field="*{description}"
+                              maxlength="10000"
+                              placeholder="提出方法、準備するもの、注意事項など">
+                    </textarea>
+
+                </div>
+
+            </div>
+
+            <!-- Dialog footer -->
+            <div class="modal-footer">
+
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-close-todo>
+                    キャンセル
+                </button>
+
+                <button type="submit"
+                        class="btn btn-primary"
+                        id="todoSubmitButton"
+                        th:text="${todoEditId == null
+                            ? '登録する' : '変更を保存'}">
+
+                    登録する
+
+                </button>
+
+            </div>
+
+        </form>
+
+    </dialog>
+
+    <script>
+        (() => {
+
+            const dialog =
+                document.getElementById("todoDialog");
+
+            const form =
+                dialog.querySelector("form");
+
+            const openButton =
+                document.getElementById("openTodoDialog");
+
+            const title =
+                document.getElementById("todoDialogTitle");
+
+            const submitButton =
+                document.getElementById("todoSubmitButton");
+
+            // Assign a form field value
+            function setField(name, value) {
+
+                const field =
+                    form.elements.namedItem(name);
+
+                if (field) {
+
+                    field.value = value ?? "";
+                }
+            }
+
+            // Clear previous inputs and errors
+            function clearFields() {
+
+                [
+                    "title",
+                    "description",
+                    "selectionStageId",
+                    "dueDate",
+                    "dueTime"
+                ].forEach(name => setField(name, ""));
+
+                const errors =
+                    document.getElementById("todoErrors");
+
+                if (errors) {
+                    errors.hidden = true;
+                }
+            }
+
+            // Open the dialog in create mode
+            openButton.addEventListener("click", () => {
+
+                clearFields();
+
+                form.action = form.dataset.createAction;
+
+                title.textContent = "タスク追加";
+
+                submitButton.textContent = "登録する";
+
+                dialog.showModal();
+
+            });
+
+            // Open the dialog in edit mode
+            document.querySelectorAll("[data-edit-todo]")
+                .forEach(button => {
+
+                    button.addEventListener("click", () => {
+
+                        const data = button.dataset;
+
+                        clearFields();
+
+                        form.action = data.editAction;
+
+                        title.textContent = "タスク編集";
+
+                        submitButton.textContent =
+                            "変更を保存";
+
+                        setField("title", data.title);
+
+                        setField(
+                            "description",
+                            data.description);
+
+                        setField(
+                            "selectionStageId",
+                            data.stageId);
+
+                        setField(
+                            "dueDate",
+                            data.dueDate);
+
+                        setField(
+                            "dueTime",
+                            data.dueTime);
+
+                        const menu =
+                            button.closest("details");
+
+                        if (menu) {
+
+                            menu.removeAttribute("open");
+                        }
+
+                        dialog.showModal();
+
+                    });
+
+                });
+
+            // Close without saving
+            dialog.querySelectorAll("[data-close-todo]")
+                .forEach(button => {
+
+                    button.addEventListener("click", () => {
+
+                        dialog.close();
+
+                    });
+
+                });
+
+            // Restore the dialog after validation errors
+            if (dialog.dataset.open === "true") {
+
+                dialog.showModal();
+            }
+
+        })();
+    </script>
+
+</div>
+
+</body>
+</html>

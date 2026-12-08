@@ -972,6 +972,10 @@
 
             </section>
 
+            <!-- Task panel -->
+            <section th:replace="~{fragments/todo :: todoPanel}">
+            </section>
+
         </div>
 
     </main>
@@ -984,6 +988,10 @@
 
 <!-- Schedule dialog -->
 <div th:replace="~{fragments/schedule-dialog :: scheduleDialog}">
+</div>
+
+<!-- Task dialog -->
+<div th:replace="~{fragments/todo :: todoDialog}">
 </div>
 
 <script th:src="@{/js/activity-order.js}"></script>

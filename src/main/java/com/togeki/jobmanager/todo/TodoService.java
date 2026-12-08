@@ -1,0 +1,267 @@
+
+package com.togeki.jobmanager.todo;
+
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.NoSuchElementException;
+
+import com.togeki.jobmanager.application.Application;
+import com.togeki.jobmanager.application.ApplicationRepository;
+import com.togeki.jobmanager.selection.SelectionStage;
+import com.togeki.jobmanager.selection.SelectionStageRepository;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalTime;
+import java.util.Comparator;
+
+@Service
+public class TodoService {
+
+    private static final ZoneId JAPAN_ZONE =
+            ZoneId.of("Asia/Tokyo");
+
+    private final TodoRepository todoRepository;
+    private final ApplicationRepository applicationRepository;
+    private final SelectionStageRepository stageRepository;
+
+    public TodoService(
+            TodoRepository todoRepository,
+            ApplicationRepository applicationRepository,
+            SelectionStageRepository stageRepository) {
+
+        this.todoRepository = todoRepository;
+        this.applicationRepository = applicationRepository;
+        this.stageRepository = stageRepository;
+    }
+
+    // 1. List tasks belonging to an application
+    @Transactional(readOnly = true)
+    public List<Todo> findByApplicationId(
+            Long applicationId) {
+
+        findApplication(applicationId);
+
+        return todoRepository
+                .findByApplication_IdOrderByIdDesc(
+                        applicationId);
+    }
+
+    // Find all tasks ordered by completion status and deadline
+    @Transactional(readOnly = true)
+    public List<Todo> findAllForWorkspace() {
+
+        return todoRepository
+                .findAllByOrderByIdDesc()
+                .stream()
+                .sorted(
+                    Comparator
+                        .comparing(Todo::isCompleted)
+                        .thenComparing(
+                            TodoService::effectiveDueAt,
+                            Comparator.nullsLast(
+                                Comparator.naturalOrder()))
+                        .thenComparing(
+                            Todo::getId,
+                            Comparator.reverseOrder())
+                )
+                .toList();
+    }
+
+    // Convert a stored deadline to its effective deadline
+    public static LocalDateTime effectiveDueAt(Todo todo) {
+
+        if (todo.getDueAt() == null) {
+            return null;
+        }
+
+        if (todo.isDueDateOnly()) {
+
+            return todo.getDueAt()
+                    .toLocalDate()
+                    .atTime(LocalTime.MAX);
+        }
+
+        return todo.getDueAt();
+    }
+
+    // Determine whether an incomplete task is overdue
+    public static boolean isOverdue(
+            Todo todo,
+            LocalDateTime now) {
+
+        LocalDateTime deadline = effectiveDueAt(todo);
+
+        return !todo.isCompleted()
+                && deadline != null
+                && now.isAfter(deadline);
+}
+
+    // 2. Find a specific task
+    @Transactional(readOnly = true)
+    public Todo findById(
+            Long applicationId,
+            Long todoId) {
+
+        return todoRepository
+                .findByIdAndApplication_Id(
+                        todoId, applicationId)
+                .orElseThrow(() ->
+                        new NoSuchElementException(
+                                "Todo not found: " + todoId));
+    }
+
+    // 3. Create a task
+    @Transactional
+    public Todo create(
+            Long applicationId,
+            TodoForm form) {
+
+        Application application =
+                findApplication(applicationId);
+
+        Todo todo = new Todo();
+
+        todo.setApplication(application);
+
+        applyFields(todo, applicationId, form);
+
+        return todoRepository.save(todo);
+    }
+
+    // 4. Update an existing task
+    @Transactional
+    public Todo update(
+            Long applicationId,
+            Long todoId,
+            TodoForm form) {
+
+        Todo todo = findById(applicationId, todoId);
+
+        applyFields(todo, applicationId, form);
+
+        return todoRepository.save(todo);
+    }
+
+    // 5. Update completion status
+    @Transactional
+    public Todo setCompleted(
+            Long applicationId,
+            Long todoId,
+            boolean completed) {
+
+        Todo todo = findById(applicationId, todoId);
+
+        // Preserve the original completion time
+        if (todo.isCompleted() == completed) {
+            return todo;
+        }
+
+        todo.setCompleted(completed);
+
+        todo.setCompletedAt(
+                completed
+                    ? LocalDateTime.now(JAPAN_ZONE)
+                    : null);
+
+        return todoRepository.save(todo);
+    }
+
+    // 6. Delete a task
+    @Transactional
+    public void delete(
+            Long applicationId,
+            Long todoId) {
+
+        Todo todo = findById(applicationId, todoId);
+
+        todoRepository.delete(todo);
+
+        todoRepository.flush();
+    }
+
+    // Verify application existence
+    private Application findApplication(
+            Long applicationId) {
+
+        return applicationRepository.findById(applicationId)
+                .orElseThrow(() ->
+                        new NoSuchElementException(
+                                "Application not found: "
+                                + applicationId));
+    }
+
+    // Verify that a stage belongs to the same application
+    private SelectionStage findStage(
+            Long applicationId,
+            Long selectionStageId) {
+
+        if (selectionStageId == null) {
+            return null;
+        }
+
+        return stageRepository
+                .findByIdAndApplication_Id(
+                        selectionStageId, applicationId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException(
+                                "Invalid selection stage."));
+    }
+
+    // Validate and apply task information
+    private void applyFields(
+            Todo todo,
+            Long applicationId,
+            TodoForm form) {
+
+        String title = form.getTitle();
+
+        if (title == null || title.isBlank()) {
+
+            throw new IllegalArgumentException(
+                    "Todo title is required.");
+        }
+
+        title = title.trim();
+
+        if (title.length() > 200) {
+
+            throw new IllegalArgumentException(
+                    "Todo title is too long.");
+        }
+
+        String description = form.getDescription();
+
+        if (description != null) {
+
+            description = description.isBlank()
+                    ? null
+                    : description.trim();
+        }
+
+        if (description != null &&
+                description.length() > 10000) {
+
+            throw new IllegalArgumentException(
+                    "Todo description is too long.");
+        }
+
+        if (!form.isDueInputValid()) {
+
+            throw new IllegalArgumentException(
+                    "Invalid due date or time.");
+        }
+
+        SelectionStage stage = findStage(
+                applicationId,
+                form.getSelectionStageId());
+
+        todo.setTitle(title);
+        todo.setDescription(description);
+        todo.setSelectionStage(stage);
+        todo.setDueAt(form.toDueAt());
+        todo.setDueDateOnly(form.isDueDateOnly());
+    }
+}

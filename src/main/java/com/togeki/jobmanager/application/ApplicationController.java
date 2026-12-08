@@ -30,10 +30,13 @@ import com.togeki.jobmanager.selection.SelectionPlanningService;
 
 import com.togeki.jobmanager.schedule.DetailScheduleForm;
 
+import com.togeki.jobmanager.todo.TodoForm;
+import com.togeki.jobmanager.todo.TodoService;
+
 @Controller
 @RequestMapping("/applications")
 public class ApplicationController {
-    
+        
     private final ApplicationService applicationService;
     private final CompanyService companyService;
     private final SelectionStageService stageService;
@@ -41,6 +44,7 @@ public class ApplicationController {
     private final ApplicationBasicInfoService basicInfoService;
     private final SelectionPlanningService planningService;
     private final ApplicationRegistrationService registrationService;
+    private final TodoService todoService;
 
     public ApplicationController(
             ApplicationService applicationService,
@@ -49,7 +53,8 @@ public class ApplicationController {
             ScheduleService scheduleService,
             ApplicationBasicInfoService basicInfoService,
             SelectionPlanningService planningService,
-            ApplicationRegistrationService registrationService) {
+            ApplicationRegistrationService registrationService,
+            TodoService todoService) {
 
         this.applicationService = applicationService;
         this.companyService = companyService;
@@ -58,6 +63,7 @@ public class ApplicationController {
         this.basicInfoService = basicInfoService;
         this.planningService = planningService;
         this.registrationService = registrationService;
+        this.todoService = todoService;
     }
 
     // Application list and registration dialog
@@ -262,8 +268,153 @@ public class ApplicationController {
                     new DetailScheduleForm());
         }
 
+        // Load tasks belonging to this application
+        model.addAttribute(
+                "todos",
+                todoService.findByApplicationId(id));
+
+        // Initialize the task dialog form
+        if (!model.containsAttribute("todoForm")) {
+
+            model.addAttribute(
+                    "todoForm",
+                    new TodoForm());
+        }
+
         return "applications/detail";
     }
+
+    // Create or update a task from the detail page
+    @PostMapping({
+            "/{id}/todos",
+            "/{id}/todos/{todoId}"
+    })
+    public String saveTodo(
+            @PathVariable Long id,
+            @PathVariable(required = false) Long todoId,
+            @Valid @ModelAttribute("todoForm") TodoForm form,
+            BindingResult result,
+            Model model,
+            RedirectAttributes redirectAttributes) {
+
+        getApplicationOr404(id);
+
+        try {
+
+            // Verify task ownership before editing
+            if (todoId != null) {
+
+                todoService.findById(id, todoId);
+            }
+
+            if (!result.hasErrors()) {
+
+                if (todoId == null) {
+
+                    todoService.create(id, form);
+
+                } else {
+
+                    todoService.update(id, todoId, form);
+                }
+            }
+
+        } catch (NoSuchElementException ex) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Todo or application not found", ex);
+
+        } catch (IllegalArgumentException ex) {
+
+            if ("Invalid selection stage."
+                    .equals(ex.getMessage())) {
+
+                result.rejectValue(
+                        "selectionStageId",
+                        "invalid",
+                        "関連する選考ステップを確認してください。");
+
+            } else {
+
+                result.reject(
+                        "invalid",
+                        "タスクの入力内容を確認してください。");
+            }
+        }
+
+        // Preserve the submitted form after validation errors
+        if (result.hasErrors()) {
+
+            model.addAttribute("todoDialogOpen", true);
+
+            model.addAttribute("todoEditId", todoId);
+
+            return renderDetail(id, model);
+        }
+
+        redirectAttributes.addFlashAttribute(
+                "successMessage",
+                todoId == null
+                        ? "タスクを登録しました。"
+                        : "タスクを更新しました。");
+
+        return "redirect:/applications/" + id;
+    }
+
+    // Mark a task as completed or incomplete
+    @PostMapping("/{id}/todos/{todoId}/completion")
+    public String updateTodoCompletion(
+            @PathVariable Long id,
+            @PathVariable Long todoId,
+            @RequestParam boolean completed,
+            RedirectAttributes redirectAttributes) {
+
+        try {
+
+            todoService.setCompleted(
+                    id, todoId, completed);
+
+        } catch (NoSuchElementException ex) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Todo not found", ex);
+        }
+
+        redirectAttributes.addFlashAttribute(
+                "successMessage",
+                completed
+                        ? "タスクを完了しました。"
+                        : "タスクを未完了に戻しました。");
+
+        return "redirect:/applications/" + id;
+    }
+
+    // Delete a task
+    @PostMapping("/{id}/todos/{todoId}/delete")
+    public String deleteTodo(
+            @PathVariable Long id,
+            @PathVariable Long todoId,
+            RedirectAttributes redirectAttributes) {
+
+        try {
+
+            todoService.delete(id, todoId);
+
+        } catch (NoSuchElementException ex) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Todo not found", ex);
+        }
+
+        redirectAttributes.addFlashAttribute(
+                "successMessage",
+                "タスクを削除しました。");
+
+        return "redirect:/applications/" + id;
+}
 
     // Update company and application basic information
     @PostMapping("/{id}/basic-info")

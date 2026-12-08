@@ -1,0 +1,274 @@
+
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>タスク | Job Manager</title>
+
+    <link rel="stylesheet"
+          th:href="@{/css/app.css}">
+
+</head>
+
+<body>
+
+<div class="app-layout">
+
+    <!-- Shared sidebar -->
+    <aside th:replace="~{fragments/sidebar ::
+        sidebar('tasks')}">
+    </aside>
+
+    <main class="workspace">
+
+        <div class="page-container">
+
+            <!-- Page header -->
+            <header class="page-header">
+
+                <h1>タスク</h1>
+
+                <p class="muted">
+                    すべての応募先の提出期限とタスクを管理します。
+                </p>
+
+            </header>
+
+            <!-- Flash messages -->
+            <p class="message"
+               th:if="${successMessage}"
+               th:text="${successMessage}">
+            </p>
+
+            <!-- Task summary -->
+            <div class="task-summary">
+
+                <div class="panel task-summary-card">
+
+                    <span class="muted text-small">
+                        未完了のタスク
+                    </span>
+
+                    <strong class="task-summary-number"
+                            th:text="${counts.get('open')}">
+                        0
+                    </strong>
+
+                </div>
+
+                <div class="panel task-summary-card">
+
+                    <span class="muted text-small">
+                        期限超過
+                    </span>
+
+                    <strong class="task-summary-number"
+                            th:classappend="${counts.get('overdue') > 0
+                                ? 'overdue-text' : ''}"
+                            th:text="${counts.get('overdue')}">
+                        0
+                    </strong>
+
+                </div>
+
+            </div>
+
+            <!-- Global task list -->
+            <section class="panel">
+
+                <!-- Task filters -->
+                <nav class="task-filters"
+                     aria-label="タスクの絞り込み">
+
+                    <a class="task-filter"
+                       th:each="entry : ${filterOptions}"
+                       th:classappend="${filter == entry.key
+                           ? 'is-active' : ''}"
+                       th:href="@{/tasks(filter=${entry.key})}"
+                       th:attr="aria-current=${filter == entry.key
+                           ? 'page' : null}">
+
+                        <span th:text="${entry.value}">
+                        </span>
+
+                        <span class="task-filter-count"
+                              th:text="${counts.get(entry.key)}">
+                            0
+                        </span>
+
+                    </a>
+
+                </nav>
+
+                <!-- Empty state -->
+                <div class="empty-state"
+                     th:if="${#lists.isEmpty(tasks)}">
+
+                    <p>該当するタスクはありません。</p>
+
+                    <p class="muted text-small"
+                       th:if="${counts.get('all') == 0}">
+                        応募詳細ページからタスクを追加できます。
+                    </p>
+
+                </div>
+
+                <!-- Task list -->
+                <div class="todo-list">
+
+                    <article class="todo-item"
+                             th:each="todo : ${tasks}"
+                             th:classappend="${todo.completed
+                                 ? 'is-completed' : ''}">
+
+                        <!-- Completion button -->
+                        <form method="post"
+                              class="todo-completion-form"
+                              th:action="@{/tasks/{appId}/{todoId}/completion(
+                                  appId=${todo.application.id},
+                                  todoId=${todo.id})}">
+
+                            <input type="hidden"
+                                   name="completed"
+                                   th:value="${!todo.completed}">
+
+                            <input type="hidden"
+                                   name="filter"
+                                   th:value="${filter}">
+
+                            <button type="submit"
+                                    class="todo-check"
+                                    th:attr="aria-pressed=${todo.completed},
+                                             aria-label=${todo.completed
+                                                 ? '未完了に戻す'
+                                                 : '完了にする'}">
+
+                                <svg th:if="${todo.completed}"
+                                     viewBox="0 0 24 24"
+                                     width="17"
+                                     height="17"
+                                     fill="none"
+                                     stroke="currentColor"
+                                     stroke-width="2.5"
+                                     stroke-linecap="round"
+                                     stroke-linejoin="round"
+                                     aria-hidden="true">
+
+                                    <path d="m5 12 4 4L19 6"/>
+
+                                </svg>
+
+                            </button>
+
+                        </form>
+
+                        <!-- Task information -->
+                        <div class="todo-content">
+
+                            <h3 class="todo-title"
+                                th:text="${todo.title}">
+                                タスク名
+                            </h3>
+
+                            <!-- Associated company -->
+                            <div class="task-company">
+
+                                <a th:href="@{/applications/{id}(
+                                       id=${todo.application.id})}
+                                       + '#taskPanel'"
+                                   th:text="${todo.application.company.name}">
+                                    企業名
+                                </a>
+
+                                <span class="muted text-small"
+                                      th:text="${todo.application.positionName}">
+                                    応募職種
+                                </span>
+
+                            </div>
+
+                            <!-- Deadline and stage -->
+                            <div class="todo-meta">
+
+                                <span th:if="${todo.dueAt != null}">
+
+                                    締切：
+
+                                    <span th:if="${todo.dueDateOnly}"
+                                          th:text="${#temporals.format(
+                                              todo.dueAt, 'yyyy/MM/dd')}">
+                                    </span>
+
+                                    <span th:unless="${todo.dueDateOnly}"
+                                          th:text="${#temporals.format(
+                                              todo.dueAt, 'yyyy/MM/dd HH:mm')}">
+                                    </span>
+
+                                </span>
+
+                                <span th:if="${todo.dueAt == null}">
+                                    締切なし
+                                </span>
+
+                                <span class="todo-stage-label"
+                                      th:if="${todo.selectionStage != null}"
+                                      th:text="${todo.selectionStage.stageName}">
+                                </span>
+
+                            </div>
+
+                            <!-- Task description -->
+                            <p class="todo-description"
+                               th:if="${todo.description != null}"
+                               th:text="${todo.description}">
+                            </p>
+
+                            <!-- Completion timestamp -->
+                            <p class="muted text-small"
+                               th:if="${todo.completedAt != null}">
+
+                                完了：
+
+                                <span th:text="${#temporals.format(
+                                    todo.completedAt,
+                                    'yyyy/MM/dd HH:mm')}">
+                                </span>
+
+                            </p>
+
+                        </div>
+
+                        <!-- Deadline status -->
+                        <div class="task-deadline-state">
+
+                            <span class="task-overdue-label"
+                                  th:if="${overdueIds.contains(todo.id)}">
+                                期限超過
+                            </span>
+
+                            <span class="task-today-label"
+                                  th:if="${todayIds.contains(todo.id)}">
+                                本日締切
+                            </span>
+
+                        </div>
+
+                    </article>
+
+                </div>
+
+            </section>
+
+        </div>
+
+    </main>
+
+</div>
+
+</body>
+</html>
