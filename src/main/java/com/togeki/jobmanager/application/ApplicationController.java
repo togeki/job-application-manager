@@ -33,13 +33,14 @@ import com.togeki.jobmanager.schedule.DetailScheduleForm;
 @Controller
 @RequestMapping("/applications")
 public class ApplicationController {
-
+    
     private final ApplicationService applicationService;
     private final CompanyService companyService;
     private final SelectionStageService stageService;
     private final ScheduleService scheduleService;
     private final ApplicationBasicInfoService basicInfoService;
     private final SelectionPlanningService planningService;
+    private final ApplicationRegistrationService registrationService;
 
     public ApplicationController(
             ApplicationService applicationService,
@@ -47,17 +48,19 @@ public class ApplicationController {
             SelectionStageService stageService,
             ScheduleService scheduleService,
             ApplicationBasicInfoService basicInfoService,
-            SelectionPlanningService planningService) {
+            SelectionPlanningService planningService,
+            ApplicationRegistrationService registrationService) {
 
-    this.applicationService = applicationService;
-    this.companyService = companyService;
-    this.stageService = stageService;
-    this.scheduleService = scheduleService;
-    this.basicInfoService = basicInfoService;
-    this.planningService = planningService;
+        this.applicationService = applicationService;
+        this.companyService = companyService;
+        this.stageService = stageService;
+        this.scheduleService = scheduleService;
+        this.basicInfoService = basicInfoService;
+        this.planningService = planningService;
+        this.registrationService = registrationService;
     }
 
-    // 1. Application list
+    // Application list and registration dialog
     @GetMapping
     public String list(Model model) {
 
@@ -65,7 +68,87 @@ public class ApplicationController {
                 "applications",
                 applicationService.findAll());
 
+        model.addAttribute(
+                "companies",
+                companyService.findAll(null));
+
+        model.addAttribute(
+                "statusOptions",
+                applicationStatusOptions());
+
+        // Preserve submitted values after validation errors
+        if (!model.containsAttribute("registrationForm")) {
+
+            model.addAttribute(
+                    "registrationForm",
+                    new ApplicationRegistrationForm());
+        }
+
         return "applications/list";
+    }
+
+    // Register a company and application in one operation
+    @PostMapping("/register")
+    public String register(
+            @Valid @ModelAttribute("registrationForm")
+            ApplicationRegistrationForm form,
+            BindingResult result,
+            Model model,
+            RedirectAttributes redirectAttributes) {
+
+        if (!result.hasErrors()) {
+
+            try {
+
+                Application application =
+                        registrationService.register(form);
+
+                redirectAttributes.addFlashAttribute(
+                        "successMessage",
+                        "応募情報を登録しました。");
+
+                return "redirect:/applications/"
+                        + application.getId();
+
+            } catch (NoSuchElementException ex) {
+
+                result.rejectValue(
+                        "companyId",
+                        "notFound",
+                        "選択した企業が見つかりません。");
+
+            } catch (IllegalArgumentException ex) {
+
+                if ("Invalid website URL."
+                        .equals(ex.getMessage())) {
+
+                    result.rejectValue(
+                            "websiteUrl",
+                            "invalid",
+                            "企業公式サイトのURLを確認してください。");
+
+                } else if ("Invalid job posting URL."
+                        .equals(ex.getMessage())) {
+
+                    result.rejectValue(
+                            "jobPostingUrl",
+                            "invalid",
+                            "求人情報のURLを確認してください。");
+
+                } else {
+
+                    result.reject(
+                            "invalid",
+                            "入力内容を確認してください。");
+                }
+            }
+        }
+
+        // Reopen the registration dialog with validation errors
+        model.addAttribute(
+                "registrationDialogOpen", true);
+
+        return list(model);
     }
 
     // Application detail

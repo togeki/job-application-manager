@@ -1,0 +1,432 @@
+
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<div th:fragment="registrationDialog">
+
+    <dialog id="registrationDialog"
+            class="modal"
+            aria-labelledby="registrationDialogTitle"
+            th:attr="data-open=${registrationDialogOpen}">
+
+        <form method="post"
+              th:object="${registrationForm}"
+              th:action="@{/applications/register}">
+
+            <!-- Dialog header -->
+            <div class="modal-header">
+
+                <h2 id="registrationDialogTitle">
+                    応募情報の新規登録
+                </h2>
+
+                <button type="button"
+                        class="modal-close"
+                        data-close-registration
+                        aria-label="閉じる">
+                    ×
+                </button>
+
+            </div>
+
+            <!-- Dialog body -->
+            <div class="modal-body">
+
+                <!-- Validation errors -->
+                <div id="registrationErrors"
+                     class="error"
+                     th:if="${#fields.hasAnyErrors()}">
+
+                    <p th:each="message : ${#fields.allErrors()}"
+                       th:text="${message}">
+                    </p>
+
+                </div>
+
+                <!-- Company information -->
+                <section class="form-section">
+
+                    <h3 class="form-section-title">
+                        企業情報
+                    </h3>
+
+                    <div class="field">
+
+                        <label for="registrationCompanyId">
+                            企業
+                        </label>
+
+                        <select id="registrationCompanyId"
+                                th:field="*{companyId}">
+
+                            <option value="">
+                                ＋ 新しい企業を登録
+                            </option>
+
+                            <option th:each="company : ${companies}"
+                                    th:value="${company.id}"
+                                    th:text="${company.name}"
+                                    th:attr="data-company-name=${company.name},
+                                             data-industry=${company.industry}">
+                            </option>
+
+                        </select>
+
+                    </div>
+
+                    <!-- Existing company information -->
+                    <div id="existingCompanyHint"
+                         class="form-hint"
+                         hidden>
+
+                        <strong id="selectedCompanyName"></strong>
+
+                        <p id="selectedCompanyIndustry"></p>
+
+                        <p>
+                            登録済みの企業情報を使用します。
+                        </p>
+
+                    </div>
+
+                    <!-- New company fields -->
+                    <div id="newCompanyFields">
+
+                        <div class="field">
+
+                            <label for="registrationCompanyName">
+                                企業名
+                                <span class="required">*</span>
+                            </label>
+
+                            <input id="registrationCompanyName"
+                                   type="text"
+                                   th:field="*{companyName}"
+                                   maxlength="200"
+                                   placeholder="例：株式会社〇〇">
+
+                            <p id="duplicateCompanyHint"
+                               class="duplicate-company-hint"
+                               hidden>
+                                同じ名前の企業が登録されています。
+                                既存の企業を使用する場合は、
+                                上の一覧から選択してください。
+                            </p>
+
+                        </div>
+
+                        <div class="field">
+
+                            <label for="registrationIndustry">
+                                業種
+                            </label>
+
+                            <input id="registrationIndustry"
+                                   type="text"
+                                   th:field="*{industry}"
+                                   maxlength="100"
+                                   placeholder="例：情報通信業">
+
+                        </div>
+
+                        <div class="field">
+
+                            <label for="registrationWebsiteUrl">
+                                企業公式サイト
+                            </label>
+
+                            <input id="registrationWebsiteUrl"
+                                   type="url"
+                                   th:field="*{websiteUrl}"
+                                   maxlength="2048"
+                                   placeholder="https://">
+
+                        </div>
+
+                    </div>
+
+                </section>
+
+                <!-- Application information -->
+                <section class="form-section">
+
+                    <h3 class="form-section-title">
+                        応募情報
+                    </h3>
+
+                    <div class="field">
+
+                        <label for="registrationPosition">
+                            応募職種
+                            <span class="required">*</span>
+                        </label>
+
+                        <input id="registrationPosition"
+                               type="text"
+                               th:field="*{positionName}"
+                               maxlength="150"
+                               placeholder="例：システムエンジニア"
+                               required>
+
+                    </div>
+
+                    <div class="form-grid">
+
+                        <div class="field">
+
+                            <label for="registrationYear">
+                                募集年度
+                            </label>
+
+                            <input id="registrationYear"
+                                   type="number"
+                                   th:field="*{recruitmentYear}"
+                                   min="2000"
+                                   max="2100"
+                                   placeholder="例：2027">
+
+                        </div>
+
+                        <div class="field">
+
+                            <label for="registrationStatus">
+                                応募状況
+                            </label>
+
+                            <select id="registrationStatus"
+                                    th:field="*{status}"
+                                    required>
+
+                                <option th:each="entry : ${statusOptions}"
+                                        th:value="${entry.key}"
+                                        th:text="${entry.value}">
+                                </option>
+
+                            </select>
+
+                        </div>
+
+                    </div>
+
+                    <div class="field">
+
+                        <label for="registrationAppliedAt">
+                            応募日
+                        </label>
+
+                        <input id="registrationAppliedAt"
+                               type="date"
+                               th:field="*{appliedAt}">
+
+                    </div>
+
+                    <div class="field">
+
+                        <label for="registrationJobPostingUrl">
+                            求人情報URL
+                        </label>
+
+                        <input id="registrationJobPostingUrl"
+                               type="url"
+                               th:field="*{jobPostingUrl}"
+                               maxlength="2048"
+                               placeholder="https://">
+
+                    </div>
+
+                </section>
+
+            </div>
+
+            <!-- Dialog footer -->
+            <div class="modal-footer">
+
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-close-registration>
+                    キャンセル
+                </button>
+
+                <button type="submit"
+                        class="btn btn-primary">
+                    登録する
+                </button>
+
+            </div>
+
+        </form>
+
+    </dialog>
+
+    <script>
+        (() => {
+
+            const dialog =
+                document.getElementById("registrationDialog");
+
+            const form =
+                dialog.querySelector("form");
+
+            const openButton =
+                document.getElementById("openRegistrationDialog");
+
+            const companySelect =
+                document.getElementById("registrationCompanyId");
+
+            const companyName =
+                document.getElementById("registrationCompanyName");
+
+            const newCompanyFields =
+                document.getElementById("newCompanyFields");
+
+            const existingCompanyHint =
+                document.getElementById("existingCompanyHint");
+
+            const selectedCompanyName =
+                document.getElementById("selectedCompanyName");
+
+            const selectedCompanyIndustry =
+                document.getElementById("selectedCompanyIndustry");
+
+            const duplicateHint =
+                document.getElementById("duplicateCompanyHint");
+
+            // Normalize company names for comparison
+            function normalizeName(value) {
+
+                return (value || "")
+                    .normalize("NFKC")
+                    .trim()
+                    .toLowerCase();
+            }
+
+            // Warn about existing companies with the same name
+            function checkDuplicateName() {
+
+                const name =
+                    normalizeName(companyName.value);
+
+                const duplicate =
+                    name !== "" &&
+                    [...companySelect.options].some(option =>
+                        option.value !== "" &&
+                        normalizeName(
+                            option.dataset.companyName) === name
+                    );
+
+                duplicateHint.hidden =
+                    !duplicate || companySelect.value !== "";
+            }
+
+            // Switch between new and existing company modes
+            function updateCompanyFields() {
+
+                const existing =
+                    companySelect.value !== "";
+
+                newCompanyFields.hidden = existing;
+
+                existingCompanyHint.hidden = !existing;
+
+                newCompanyFields
+                    .querySelectorAll("input")
+                    .forEach(input => {
+
+                        input.disabled = existing;
+                    });
+
+                companyName.required = !existing;
+
+                if (existing) {
+
+                    const option =
+                        companySelect.selectedOptions[0];
+
+                    selectedCompanyName.textContent =
+                        option.dataset.companyName || "";
+
+                    selectedCompanyIndustry.textContent =
+                        option.dataset.industry || "";
+                }
+
+                checkDuplicateName();
+            }
+
+            // Set a form field value
+            function setField(name, value) {
+
+                const field =
+                    form.elements.namedItem(name);
+
+                if (field) {
+                    field.value = value;
+                }
+            }
+
+            // Prepare a clean registration form
+            function clearFields() {
+
+                [
+                    "companyId",
+                    "companyName",
+                    "industry",
+                    "websiteUrl",
+                    "positionName",
+                    "recruitmentYear",
+                    "jobPostingUrl",
+                    "appliedAt"
+                ].forEach(name => setField(name, ""));
+
+                setField("status", "CONSIDERING");
+
+                const errors =
+                    document.getElementById("registrationErrors");
+
+                if (errors) {
+                    errors.hidden = true;
+                }
+
+                updateCompanyFields();
+            }
+
+            // Open the registration dialog
+            openButton.addEventListener("click", () => {
+
+                clearFields();
+
+                dialog.showModal();
+            });
+
+            companySelect.addEventListener(
+                "change", updateCompanyFields);
+
+            companyName.addEventListener(
+                "input", checkDuplicateName);
+
+            // Close without saving
+            dialog
+                .querySelectorAll("[data-close-registration]")
+                .forEach(button => {
+
+                    button.addEventListener("click", () => {
+
+                        dialog.close();
+                    });
+                });
+
+            updateCompanyFields();
+
+            // Restore submitted values after validation errors
+            if (dialog.dataset.open === "true") {
+
+                dialog.showModal();
+            }
+
+        })();
+    </script>
+
+</div>
+
+</body>
+</html>

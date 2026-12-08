@@ -1001,3 +1001,123 @@ button.activity-edit.danger-action:hover {
         display: none;
     }
 }
+
+/* Application list workspace */
+
+.page-header {
+    margin-bottom: 24px;
+}
+
+.page-header h1 {
+    margin-bottom: 4px;
+}
+
+.application-list-panel {
+    padding: 0;
+}
+
+.list-heading {
+    padding: 18px 22px;
+    border-bottom: 1px solid var(--border);
+}
+
+.application-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.application-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.application-table th,
+.application-table td {
+    padding: 14px 16px;
+    text-align: left;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+}
+
+.application-table th {
+    background: #f8fafc;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.application-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.application-table tbody tr:hover {
+    background: #f8fafc;
+}
+
+.application-table td:first-child {
+    min-width: 180px;
+    white-space: normal;
+}
+
+.company-name-link {
+    display: inline-block;
+    margin-bottom: 4px;
+    color: var(--text);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.company-name-link:hover {
+    color: var(--primary);
+}
+
+.list-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.list-actions form {
+    margin: 0;
+}
+
+/* Unified application registration */
+
+#existingCompanyHint {
+    margin-bottom: 14px;
+}
+
+#existingCompanyHint strong {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--text);
+}
+
+.duplicate-company-hint {
+    margin-top: 6px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: #fffbeb;
+    color: #92400e;
+    font-size: 12px;
+}
+
+/* Responsive application list */
+
+@media (max-width: 640px) {
+
+    .page-header {
+        margin-bottom: 16px;
+    }
+
+    .list-heading {
+        padding: 14px 16px;
+    }
+
+    .application-table th,
+    .application-table td {
+        padding: 12px;
+    }
+}

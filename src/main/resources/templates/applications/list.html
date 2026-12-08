@@ -1,208 +1,255 @@
-
 <!DOCTYPE html>
 <html lang="ja" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>応募情報管理</title>
-    <style>
-        body {
-            margin: 0;
-            font-family: sans-serif;
-            background: #f5f7fa;
-            color: #242b35;
-        }
-        main {
-            max-width: 1150px;
-            margin: 48px auto;
-            padding: 28px;
-            background: white;
-            border-radius: 12px;
-        }
-        .header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 12px;
-        }
-        .button, button {
-            display: inline-block;
-            padding: 10px 16px;
-            border: 0;
-            border-radius: 6px;
-            background: #2563eb;
-            color: white;
-            text-decoration: none;
-            cursor: pointer;
-        }
-        .danger {
-            background: #b91c1c;
-        }
-        .table-wrapper {
-            overflow-x: auto;
-            margin-top: 24px;
-        }
-        table {
-            width: 100%;
-            border-collapse: collapse;
-        }
-        th, td {
-            padding: 14px 10px;
-            border-bottom: 1px solid #e5e7eb;
-            text-align: left;
-            white-space: nowrap;
-        }
-        th {
-            background: #f8fafc;
-        }
-        .actions {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-        .actions form {
-            margin: 0;
-        }
-        .message {
-            color: #15803d;
-        }
-        .error {
-            color: #b91c1c;
-        }
-        .navigation {
-            margin-top: 24px;
-        }
-        a {
-            color: #2563eb;
-        }
-        .button {
-            color: white;
-        }
-    </style>
-</head>
-<body>
-<main>
 
-    <div class="header">
-        <div>
-            <h1>応募情報管理</h1>
-            <p>企業への応募情報と選考状況を管理します。</p>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>応募管理 | Job Manager</title>
+
+    <link rel="stylesheet"
+          th:href="@{/css/app.css}">
+
+</head>
+
+<body>
+
+<div class="app-layout">
+
+    <!-- Shared sidebar -->
+    <aside th:replace="~{fragments/sidebar ::
+        sidebar('applications')}">
+    </aside>
+
+    <main class="workspace">
+
+        <div class="page-container">
+
+            <!-- Page header -->
+            <header class="page-header">
+
+                <div class="flex-between">
+
+                    <div>
+
+                        <h1>応募管理</h1>
+
+                        <p class="muted">
+                            応募企業と選考状況を管理します。
+                        </p>
+
+                    </div>
+
+                    <button type="button"
+                            class="btn btn-primary"
+                            id="openRegistrationDialog">
+                        ＋ 新規登録
+                    </button>
+
+                </div>
+
+            </header>
+
+            <!-- Flash messages -->
+            <p class="message"
+               th:if="${successMessage}"
+               th:text="${successMessage}">
+            </p>
+
+            <p class="error"
+               th:if="${errorMessage}"
+               th:text="${errorMessage}">
+            </p>
+
+            <!-- Application list -->
+            <section class="panel application-list-panel">
+
+                <div class="flex-between list-heading">
+
+                    <h2>応募一覧</h2>
+
+                    <span class="muted text-small">
+
+                        <span th:text="${#lists.size(applications)}">
+                            0
+                        </span>
+
+                        件
+
+                    </span>
+
+                </div>
+
+                <!-- Empty state -->
+                <div class="empty-state"
+                     th:if="${#lists.isEmpty(applications)}">
+
+                    <p>
+                        応募情報がまだ登録されていません。
+                    </p>
+
+                    <p class="muted text-small">
+                        「新規登録」から企業と応募情報を追加してください。
+                    </p>
+
+                </div>
+
+                <!-- Application table -->
+                <div class="application-table-wrapper"
+                     th:unless="${#lists.isEmpty(applications)}">
+
+                    <table class="application-table">
+
+                        <thead>
+
+                            <tr>
+                                <th>企業・応募職種</th>
+                                <th>募集年度</th>
+                                <th>応募状況</th>
+                                <th>応募日</th>
+                                <th>求人情報</th>
+                                <th>操作</th>
+                            </tr>
+
+                        </thead>
+
+                        <tbody>
+
+                            <tr th:each="app : ${applications}">
+
+                                <!-- Company and position -->
+                                <td>
+
+                                    <a class="company-name-link"
+                                       th:href="@{/applications/{id}(
+                                           id=${app.id})}"
+                                       th:text="${app.company.name}">
+                                        企業名
+                                    </a>
+
+                                    <p class="muted text-small"
+                                       th:text="${app.positionName}">
+                                        応募職種
+                                    </p>
+
+                                </td>
+
+                                <!-- Recruitment year -->
+                                <td th:text="${app.recruitmentYear != null
+                                    ? app.recruitmentYear : '-'}">
+                                </td>
+
+                                <!-- Application status -->
+                                <td>
+
+                                    <span class="status"
+                                          th:attr="data-status=${app.status}"
+                                          th:text="${statusOptions.containsKey(app.status)
+                                              ? statusOptions.get(app.status)
+                                              : app.status}">
+                                    </span>
+
+                                </td>
+
+                                <!-- Application date -->
+                                <td>
+
+                                    <span th:if="${app.appliedAt != null}"
+                                          th:text="${#temporals.format(
+                                              app.appliedAt, 'yyyy/MM/dd')}">
+                                    </span>
+
+                                    <span class="muted"
+                                          th:if="${app.appliedAt == null}">
+                                        -
+                                    </span>
+
+                                </td>
+
+                                <!-- Job posting link -->
+                                <td>
+
+                                    <a th:if="${app.jobPostingUrl != null}"
+                                       th:href="${app.jobPostingUrl}"
+                                       target="_blank"
+                                       rel="noopener noreferrer">
+                                        求人ページ ↗
+                                    </a>
+
+                                    <span class="muted"
+                                          th:if="${app.jobPostingUrl == null}">
+                                        -
+                                    </span>
+
+                                </td>
+
+                                <!-- Application actions -->
+                                <td>
+
+                                    <div class="list-actions">
+
+                                        <a class="btn btn-secondary"
+                                           th:href="@{/applications/{id}(
+                                               id=${app.id})}">
+                                            詳細
+                                        </a>
+
+                                        <form method="post"
+                                              th:action="@{/applications/{id}/delete(
+                                                  id=${app.id})}"
+                                              onsubmit="return confirm('この応募情報を削除しますか？');">
+
+                                            <button type="submit"
+                                                    class="icon-button delete-icon"
+                                                    title="応募情報を削除"
+                                                    aria-label="応募情報を削除">
+
+                                                <svg viewBox="0 0 24 24"
+                                                     width="16"
+                                                     height="16"
+                                                     fill="none"
+                                                     stroke="currentColor"
+                                                     stroke-width="1.7"
+                                                     stroke-linecap="round"
+                                                     stroke-linejoin="round"
+                                                     aria-hidden="true">
+
+                                                    <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15"/>
+
+                                                    <path d="M10 10v7M14 10v7"/>
+
+                                                </svg>
+
+                                            </button>
+
+                                        </form>
+
+                                    </div>
+
+                                </td>
+
+                            </tr>
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            </section>
+
         </div>
 
-        <a class="button" th:href="@{/applications/new}">
-            ＋ 応募情報を登録
-        </a>
-    </div>
+    </main>
 
-    <p class="message"
-       th:if="${successMessage}"
-       th:text="${successMessage}"></p>
+</div>
 
-    <p class="error"
-       th:if="${errorMessage}"
-       th:text="${errorMessage}"></p>
+<!-- Unified registration dialog -->
+<div th:replace="~{fragments/application-registration ::
+    registrationDialog}">
+</div>
 
-    <div class="table-wrapper">
-        <table>
-            <thead>
-            <tr>
-                <th>企業名</th>
-                <th>応募職種</th>
-                <th>募集年度</th>
-                <th>応募状況</th>
-                <th>応募日</th>
-                <th>求人情報</th>
-                <th>操作</th>
-            </tr>
-            </thead>
-
-            <tbody>
-
-            <tr th:each="app : ${applications}">
-
-                <td>
-                    <a th:href="@{/applications/{id}(id=${app.id})}"
-                    th:text="${app.company.name}">
-                    </a>
-                </td>
-
-                <td th:text="${app.positionName}"></td>
-
-                <td th:text="${app.recruitmentYear != null
-                    ? app.recruitmentYear : '-'}"></td>
-
-                <td th:switch="${app.status}">
-                    <span th:case="'CONSIDERING'">検討中</span>
-                    <span th:case="'APPLIED'">応募済み</span>
-                    <span th:case="'SCREENING'">選考中</span>
-                    <span th:case="'OFFER'">内定</span>
-                    <span th:case="'REJECTED'">不合格</span>
-                    <span th:case="'WITHDRAWN'">辞退</span>
-                    <span th:case="*" th:text="${app.status}"></span>
-                </td>
-
-                <td th:text="${app.appliedAt != null
-                    ? app.appliedAt : '-'}"></td>
-
-                <td>
-                    <a th:if="${app.jobPostingUrl != null}"
-                       th:href="${app.jobPostingUrl}"
-                       target="_blank"
-                       rel="noopener noreferrer">
-                        求人ページ
-                    </a>
-                    <span th:if="${app.jobPostingUrl == null}">-</span>
-                </td>
-
-                <td>
-                    <div class="actions">
-
-                        <a th:href="@{/applications/{id}(id=${app.id})}">
-                            詳細
-                        </a>
-
-                        <a th:href="@{/applications/{appId}/stages(appId=${app.id})}">
-                            選考管理
-                        </a>
-
-                        <a th:href="@{/applications/{id}/schedules(id=${app.id})}">
-                            日程管理
-                        </a>
-
-                        <a th:href="@{/applications/{id}/edit(id=${app.id})}">
-                            編集
-                        </a>
-
-                        <form method="post"
-                              th:action="@{/applications/{id}/delete(id=${app.id})}"
-                              onsubmit="return confirm('この応募情報を削除しますか？');">
-
-                            <button type="submit" class="danger">
-                                削除
-                            </button>
-
-                        </form>
-                    </div>
-                </td>
-            </tr>
-
-            <tr th:if="${#lists.isEmpty(applications)}">
-                <td colspan="7">
-                    応募情報がまだ登録されていません。
-                </td>
-            </tr>
-
-            </tbody>
-        </table>
-    </div>
-
-    <div class="navigation">
-        <a th:href="@{/companies}">
-            企業情報管理へ
-        </a>
-    </div>
-
-</main>
 </body>
 </html>
