@@ -33,6 +33,11 @@ import com.togeki.jobmanager.schedule.DetailScheduleForm;
 import com.togeki.jobmanager.todo.TodoForm;
 import com.togeki.jobmanager.todo.TodoService;
 
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.text.Normalizer;
+import java.util.Locale;
+
 @Controller
 @RequestMapping("/applications")
 public class ApplicationController {
@@ -45,6 +50,7 @@ public class ApplicationController {
     private final SelectionPlanningService planningService;
     private final ApplicationRegistrationService registrationService;
     private final TodoService todoService;
+    private final ApplicationOverviewService overviewService;
 
     public ApplicationController(
             ApplicationService applicationService,
@@ -54,7 +60,8 @@ public class ApplicationController {
             ApplicationBasicInfoService basicInfoService,
             SelectionPlanningService planningService,
             ApplicationRegistrationService registrationService,
-            TodoService todoService) {
+            TodoService todoService,
+            ApplicationOverviewService overviewService) {
 
         this.applicationService = applicationService;
         this.companyService = companyService;
@@ -64,25 +71,90 @@ public class ApplicationController {
         this.planningService = planningService;
         this.registrationService = registrationService;
         this.todoService = todoService;
+        this.overviewService = overviewService;
     }
-
-    // Application list and registration dialog
+    
+    // Application list with search and status filters
     @GetMapping
-    public String list(Model model) {
+    public String list(
+
+            @RequestParam(defaultValue = "")
+            String keyword,
+
+            @RequestParam(defaultValue = "all")
+            String status,
+
+            Model model) {
+
+        Map<String, String> statusOptions =
+                applicationStatusOptions();
+
+        // Normalize the selected status
+        String currentStatus =
+                statusOptions.containsKey(status)
+                    ? status
+                    : "all";
+
+        String searchKeyword = keyword.strip();
+
+        String normalizedKeyword =
+                normalizeSearch(searchKeyword);
+
+        List<Application> allApplications =
+                applicationService.findAll();
+
+        // Apply search and status filters
+        List<Application> applications =
+                allApplications.stream()
+
+                    .filter(application ->
+                        "all".equals(currentStatus)
+                        || currentStatus.equals(
+                                application.getStatus()))
+
+                    .filter(application -> {
+
+                        String searchableText =
+                                application.getCompany().getName()
+                                + " "
+                                + application.getPositionName();
+
+                        return normalizeSearch(searchableText)
+                                .contains(normalizedKeyword);
+                    })
+
+                    .toList();
+
+        // Calculate the next action for visible applications
+        Map<Long, NextAction> nextActions =
+                overviewService.findNextActions(
+                        applications,
+                        LocalDateTime.now(
+                                ZoneId.of("Asia/Tokyo")));
 
         model.addAttribute(
-                "applications",
-                applicationService.findAll());
+                "applications", applications);
+
+        model.addAttribute(
+                "totalCount", allApplications.size());
+
+        model.addAttribute(
+                "keyword", searchKeyword);
+
+        model.addAttribute(
+                "currentStatus", currentStatus);
+
+        model.addAttribute(
+                "nextActions", nextActions);
 
         model.addAttribute(
                 "companies",
                 companyService.findAll(null));
 
         model.addAttribute(
-                "statusOptions",
-                applicationStatusOptions());
+                "statusOptions", statusOptions);
 
-        // Preserve submitted values after validation errors
+        // Preserve submitted registration values
         if (!model.containsAttribute("registrationForm")) {
 
             model.addAttribute(
@@ -92,6 +164,15 @@ public class ApplicationController {
 
         return "applications/list";
     }
+
+    // Normalize text for case-insensitive searching
+    private String normalizeSearch(String value) {
+
+        return Normalizer
+                .normalize(value, Normalizer.Form.NFKC)
+                .toLowerCase(Locale.ROOT);
+    }
+
 
     // Register a company and application in one operation
     @PostMapping("/register")
@@ -154,7 +235,7 @@ public class ApplicationController {
         model.addAttribute(
                 "registrationDialogOpen", true);
 
-        return list(model);
+        return list("", "all", model);
     }
 
     // Application detail

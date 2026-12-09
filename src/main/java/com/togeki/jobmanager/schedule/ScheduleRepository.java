@@ -49,4 +49,13 @@ public interface ScheduleRepository
     Optional<Schedule> findByIdAndApplication_Id(
             Long id,
             Long applicationId);
+
+    // Find schedules for multiple applications
+    @EntityGraph(attributePaths = {
+            "application",
+            "selectionStage"
+    })
+    List<Schedule>
+        findByApplication_IdInOrderByStartAtAscIdAsc(
+                List<Long> applicationIds);
 }

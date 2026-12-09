@@ -79,7 +79,7 @@
                 </a>
 
                 <a class="panel dashboard-stat"
-                   th:href="@{/applications}">
+                   th:href="@{/applications(status='SCREENING')}">
 
                     <span class="dashboard-stat-label">
                         選考中
@@ -97,7 +97,7 @@
                 </a>
 
                 <a class="panel dashboard-stat"
-                   th:href="@{/applications}">
+                   th:href="@{/applications(status='OFFER')}">
 
                     <span class="dashboard-stat-label">
                         内定

@@ -1,10 +1,11 @@
-
 package com.togeki.jobmanager.selection;
 
 import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+
+import org.springframework.data.jpa.repository.EntityGraph;
 
 public interface SelectionStageRepository
         extends JpaRepository<SelectionStage, Long> {
@@ -30,4 +31,10 @@ public interface SelectionStageRepository
             Long applicationId,
             Integer sortOrder,
             Long id);
+
+    // Find stages for multiple applications
+    @EntityGraph(attributePaths = "application")
+    List<SelectionStage>
+        findByApplication_IdInOrderBySortOrderAscIdAsc(
+                List<Long> applicationIds);
 }

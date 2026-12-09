@@ -40,4 +40,9 @@ public interface TodoRepository
         findByDueAtGreaterThanEqualAndDueAtLessThanOrderByDueAtAscIdAsc(
                 LocalDateTime start,
                 LocalDateTime end);
+
+    // Find tasks for multiple applications
+    @EntityGraph(attributePaths = "application")
+    List<Todo> findByApplication_IdInOrderByIdDesc(
+            List<Long> applicationIds);
 }

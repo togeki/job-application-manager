@@ -70,21 +70,109 @@
 
                     <h2>応募一覧</h2>
 
-                    <span class="muted text-small">
-
-                        <span th:text="${#lists.size(applications)}">
-                            0
-                        </span>
-
-                        件
-
+                    <span class="muted text-small"
+                        th:text="${#lists.size(applications)
+                            + ' / ' + totalCount + ' 件'}">
+                        0 / 0 件
                     </span>
 
                 </div>
 
+                <!-- Application search and filters -->
+                <form method="get"
+                    class="application-filter-bar"
+                    th:action="@{/applications}">
+
+                    <div class="application-search">
+
+                        <svg viewBox="0 0 24 24"
+                            width="18"
+                            height="18"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            stroke-linecap="round"
+                            aria-hidden="true">
+
+                            <circle cx="11" cy="11" r="7"/>
+
+                            <path d="m16 16 5 5"/>
+
+                        </svg>
+
+                        <input type="search"
+                            name="keyword"
+                            th:value="${keyword}"
+                            placeholder="企業名・応募職種で検索"
+                            aria-label="企業名・応募職種で検索">
+
+                    </div>
+
+                    <select name="status"
+                            class="application-status-filter"
+                            aria-label="応募状況で絞り込む">
+
+                        <option value="all"
+                                th:selected="${currentStatus == 'all'}">
+                            すべての状況
+                        </option>
+
+                        <option th:each="entry : ${statusOptions}"
+                                th:value="${entry.key}"
+                                th:text="${entry.value}"
+                                th:selected="${currentStatus == entry.key}">
+                        </option>
+
+                    </select>
+
+                    <button type="submit"
+                            class="btn btn-primary">
+                        検索
+                    </button>
+
+                    <a class="btn btn-secondary"
+                    th:href="@{/applications}"
+                    th:if="${keyword != '' or currentStatus != 'all'}">
+                        クリア
+                    </a>
+
+                </form>
+
+
                 <!-- Empty state -->
                 <div class="empty-state"
-                     th:if="${#lists.isEmpty(applications)}">
+                    th:if="${#lists.isEmpty(applications)}">
+
+                    <div th:if="${totalCount == 0}">
+
+                        <p>
+                            応募情報がまだ登録されていません。
+                        </p>
+
+                        <p class="muted text-small">
+                            「新規登録」から企業と応募情報を追加してください。
+                        </p>
+
+                    </div>
+
+                    <div th:if="${totalCount > 0}">
+
+                        <p>
+                            該当する応募情報はありません。
+                        </p>
+
+                        <p class="muted text-small">
+                            検索条件を変更してください。
+                        </p>
+
+                        <a th:href="@{/applications}">
+                            絞り込みを解除する
+                        </a>
+
+                    </div>
+
+                </div>
+
 
                     <p>
                         応募情報がまだ登録されていません。
@@ -106,10 +194,8 @@
 
                             <tr>
                                 <th>企業・応募職種</th>
-                                <th>募集年度</th>
                                 <th>応募状況</th>
-                                <th>応募日</th>
-                                <th>求人情報</th>
+                                <th>次のアクション</th>
                                 <th>操作</th>
                             </tr>
 
@@ -117,7 +203,8 @@
 
                         <tbody>
 
-                            <tr th:each="app : ${applications}">
+                            <tr th:each="app : ${applications}"
+                                th:with="next=${nextActions.get(app.id)}">
 
                                 <!-- Company and position -->
                                 <td>
@@ -136,54 +223,38 @@
 
                                 </td>
 
-                                <!-- Recruitment year -->
-                                <td th:text="${app.recruitmentYear != null
-                                    ? app.recruitmentYear : '-'}">
-                                </td>
-
                                 <!-- Application status -->
                                 <td>
 
                                     <span class="status"
-                                          th:attr="data-status=${app.status}"
-                                          th:text="${statusOptions.containsKey(app.status)
-                                              ? statusOptions.get(app.status)
-                                              : app.status}">
+                                        th:attr="data-status=${app.status}"
+                                        th:text="${statusOptions.containsKey(app.status)
+                                            ? statusOptions.get(app.status)
+                                            : app.status}">
                                     </span>
 
                                 </td>
 
-                                <!-- Application date -->
-                                <td>
+                                <!-- Automatically calculated next action -->
+                                <td class="next-action-cell">
 
-                                    <span th:if="${app.appliedAt != null}"
-                                          th:text="${#temporals.format(
-                                              app.appliedAt, 'yyyy/MM/dd')}">
-                                    </span>
+                                    <div class="next-action"
+                                        th:attr="data-kind=${next.kind()}">
 
-                                    <span class="muted"
-                                          th:if="${app.appliedAt == null}">
-                                        -
-                                    </span>
+                                        <span class="next-action-title"
+                                            th:text="${next.title()}">
+                                            次の予定
+                                        </span>
 
-                                </td>
+                                        <span class="next-action-detail"
+                                            th:if="${!next.detail().isEmpty()}"
+                                            th:text="${next.detail()}">
+                                        </span>
 
-                                <!-- Job posting link -->
-                                <td>
-
-                                    <a th:if="${app.jobPostingUrl != null}"
-                                       th:href="${app.jobPostingUrl}"
-                                       target="_blank"
-                                       rel="noopener noreferrer">
-                                        求人ページ ↗
-                                    </a>
-
-                                    <span class="muted"
-                                          th:if="${app.jobPostingUrl == null}">
-                                        -
-                                    </span>
+                                    </div>
 
                                 </td>
+
 
                                 <!-- Application actions -->
                                 <td>
