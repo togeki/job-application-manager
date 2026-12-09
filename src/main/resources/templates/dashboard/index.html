@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>ダッシュボード | Job Manager</title>
+
+    <link rel="stylesheet"
+          th:href="@{/css/app.css}">
+
+</head>
+
+<body>
+
+<div class="app-layout">
+
+    <!-- Shared sidebar -->
+    <aside th:replace="~{fragments/sidebar ::
+        sidebar('dashboard')}">
+    </aside>
+
+    <main class="workspace">
+
+        <div class="page-container dashboard-container">
+
+            <!-- Page header -->
+            <header class="page-header">
+
+                <div class="flex-between">
+
+                    <div>
+
+                        <h1>ダッシュボード</h1>
+
+                        <p class="muted"
+                           th:text="${todayLabel}">
+                        </p>
+
+                    </div>
+
+                    <a class="btn btn-primary"
+                       th:href="@{/applications(register=true)}">
+                        ＋ 応募登録
+                    </a>
+
+                </div>
+
+            </header>
+
+            <!-- Flash messages -->
+            <p class="message"
+               th:if="${successMessage}"
+               th:text="${successMessage}">
+            </p>
+
+            <!-- Summary cards -->
+            <div class="dashboard-summary">
+
+                <a class="panel dashboard-stat"
+                   th:href="@{/applications}">
+
+                    <span class="dashboard-stat-label">
+                        登録応募数
+                    </span>
+
+                    <strong class="dashboard-stat-number"
+                            th:text="${totalApplications}">
+                        0
+                    </strong>
+
+                    <span class="muted text-small">
+                        応募一覧を見る →
+                    </span>
+
+                </a>
+
+                <a class="panel dashboard-stat"
+                   th:href="@{/applications}">
+
+                    <span class="dashboard-stat-label">
+                        選考中
+                    </span>
+
+                    <strong class="dashboard-stat-number stat-blue"
+                            th:text="${statusCounts.get('SCREENING')}">
+                        0
+                    </strong>
+
+                    <span class="muted text-small">
+                        選考中の応募
+                    </span>
+
+                </a>
+
+                <a class="panel dashboard-stat"
+                   th:href="@{/applications}">
+
+                    <span class="dashboard-stat-label">
+                        内定
+                    </span>
+
+                    <strong class="dashboard-stat-number stat-green"
+                            th:text="${statusCounts.get('OFFER')}">
+                        0
+                    </strong>
+
+                    <span class="muted text-small">
+                        内定を獲得した応募
+                    </span>
+
+                </a>
+
+                <a class="panel dashboard-stat"
+                   th:href="@{/tasks(filter='overdue')}">
+
+                    <span class="dashboard-stat-label">
+                        期限超過
+                    </span>
+
+                    <strong class="dashboard-stat-number"
+                            th:classappend="${overdueCount > 0
+                                ? 'stat-red' : ''}"
+                            th:text="${overdueCount}">
+                        0
+                    </strong>
+
+                    <span class="muted text-small">
+                        未完了
+
+                        <span th:text="${openTodoCount}">0</span>
+
+                        件
+                    </span>
+
+                </a>
+
+            </div>
+
+            <!-- Dashboard workspace -->
+            <div class="dashboard-layout">
+
+                <!-- Main agenda column -->
+                <div class="dashboard-main">
+
+                    <!-- Agenda groups -->
+                    <section class="panel dashboard-agenda-panel"
+                             th:each="group : ${agendaGroups}">
+
+                        <!-- Section heading -->
+                        <div class="flex-between section-header">
+
+                            <div>
+
+                                <h2 th:switch="${group.key}">
+
+                                    <span th:case="'overdue'">
+                                        期限超過のタスク
+                                    </span>
+
+                                    <span th:case="'today'">
+                                        今日の予定・タスク
+                                    </span>
+
+                                    <span th:case="'upcoming'">
+                                        今後7日間の予定
+                                    </span>
+
+                                </h2>
+
+                                <p class="muted text-small">
+
+                                    <span th:text="${#lists.size(
+                                        group.value)}">
+                                        0
+                                    </span>
+
+                                    件
+
+                                </p>
+
+                            </div>
+
+                            <a class="text-small"
+                               th:if="${group.key == 'overdue'}"
+                               th:href="@{/tasks(filter='overdue')}">
+                                タスクを見る →
+                            </a>
+
+                            <a class="text-small"
+                               th:unless="${group.key == 'overdue'}"
+                               th:href="@{/calendar}">
+                                カレンダーを見る →
+                            </a>
+
+                        </div>
+
+                        <!-- Empty agenda group -->
+                        <div class="empty-state"
+                             th:if="${#lists.isEmpty(group.value)}"
+                             th:switch="${group.key}">
+
+                            <span th:case="'overdue'">
+                                期限超過のタスクはありません。
+                            </span>
+
+                            <span th:case="'today'">
+                                今日の予定はありません。
+                            </span>
+
+                            <span th:case="'upcoming'">
+                                予定はありません。
+                            </span>
+
+                        </div>
+
+                        <!-- Agenda entries -->
+                        <div class="calendar-agenda">
+
+                            <article class="calendar-agenda-item dashboard-entry"
+                                     th:each="entry : ${group.value}">
+
+                                <!-- Task completion -->
+                                <form method="post"
+                                      class="todo-completion-form"
+                                      th:if="${entry.type() == 'DEADLINE'}"
+                                      th:action="@{/dashboard/tasks/{appId}/{todoId}/complete(
+                                          appId=${entry.applicationId()},
+                                          todoId=${entry.sourceId()})}">
+
+                                    <button type="submit"
+                                            class="todo-check"
+                                            title="完了にする"
+                                            th:attr="aria-label=${entry.title()
+                                                + 'を完了にする'}">
+                                    </button>
+
+                                </form>
+
+                                <!-- Schedule type marker -->
+                                <div class="calendar-agenda-marker"
+                                     th:unless="${entry.type() == 'DEADLINE'}"
+                                     th:classappend="${'kind-'
+                                         + entry.type()}">
+                                </div>
+
+                                <!-- Entry information -->
+                                <div class="calendar-agenda-content">
+
+                                    <div class="calendar-agenda-heading">
+
+                                        <h3 th:text="${entry.title()}">
+                                            一次面接
+                                        </h3>
+
+                                        <span class="calendar-type-label"
+                                              th:classappend="${'kind-'
+                                                  + entry.type()}"
+                                              th:text="${entry.typeLabel()}">
+                                        </span>
+
+                                    </div>
+
+                                    <a class="calendar-company-link"
+                                       th:href="@{/applications/{id}(
+                                           id=${entry.applicationId()})}"
+                                       th:text="${entry.companyName()}">
+                                        企業名
+                                    </a>
+
+                                    <!-- Schedule location -->
+                                    <p class="muted text-small"
+                                       th:if="${entry.location() != null}"
+                                       th:text="${entry.location()}">
+                                    </p>
+
+                                    <!-- Meeting link -->
+                                    <a class="text-small"
+                                       th:if="${entry.meetingUrl() != null}"
+                                       th:href="${entry.meetingUrl()}"
+                                       target="_blank"
+                                       rel="noopener noreferrer">
+                                        Web会議に参加 ↗
+                                    </a>
+
+                                </div>
+
+                                <!-- Date and time -->
+                                <div class="calendar-agenda-time">
+
+                                    <span class="dashboard-entry-date"
+                                          th:unless="${group.key == 'today'}"
+                                          th:text="${#temporals.format(
+                                              entry.date(), 'MM/dd')}">
+                                    </span>
+
+                                    <span th:text="${entry.timeLabel()}">
+                                        14:00
+                                    </span>
+
+                                    <span class="task-overdue-label"
+                                          th:if="${entry.overdue()}">
+                                        期限超過
+                                    </span>
+
+                                </div>
+
+                            </article>
+
+                        </div>
+
+                    </section>
+
+                </div>
+
+                <!-- Application statistics column -->
+                <div class="dashboard-side">
+
+                    <section class="panel">
+
+                        <div class="flex-between section-header">
+
+                            <h2>応募状況</h2>
+
+                            <a class="text-small"
+                               th:href="@{/applications}">
+                                詳細 →
+                            </a>
+
+                        </div>
+
+                        <div class="dashboard-status-list">
+
+                            <div class="dashboard-status-row"
+                                 th:each="status : ${statusLabels}">
+
+                                <div class="flex-between">
+
+                                    <span class="status"
+                                          th:attr="data-status=${status.key}"
+                                          th:text="${status.value}">
+                                    </span>
+
+                                    <strong th:text="${statusCounts.get(
+                                        status.key)}">
+                                        0
+                                    </strong>
+
+                                </div>
+
+                                <progress class="dashboard-progress"
+                                          th:attr="data-status=${status.key},
+                                                   aria-label=${status.value}"
+                                          th:value="${statusCounts.get(
+                                              status.key)}"
+                                          th:max="${totalApplications > 0
+                                              ? totalApplications : 1}">
+                                </progress>
+
+                            </div>
+
+                        </div>
+
+                    </section>
+
+                    <!-- Quick navigation -->
+                    <section class="panel">
+
+                        <h2>クイックアクセス</h2>
+
+                        <div class="dashboard-quick-links">
+
+                            <a th:href="@{/applications}">
+                                応募一覧
+                                <span>→</span>
+                            </a>
+
+                            <a th:href="@{/calendar}">
+                                カレンダー
+                                <span>→</span>
+                            </a>
+
+                            <a th:href="@{/tasks}">
+                                未完了のタスク
+                                <span>→</span>
+                            </a>
+
+                        </div>
+
+                    </section>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </main>
+
+</div>
+
+</body>
+</html>

@@ -103,6 +103,8 @@ public class CalendarService {
 
         return new CalendarEntry(
 
+                schedule.getId(),
+
                 schedule.getApplication().getId(),
 
                 schedule.getApplication()
@@ -129,7 +131,7 @@ public class CalendarService {
     }
 
     // Convert a task deadline into a calendar entry
-    private CalendarEntry fromTodo(
+    public CalendarEntry fromTodo(
             Todo todo,
             LocalDateTime now) {
 
@@ -141,6 +143,8 @@ public class CalendarService {
                         .format(TIME_FORMAT) + " 締切";
 
         return new CalendarEntry(
+
+                todo.getId(),
 
                 todo.getApplication().getId(),
 

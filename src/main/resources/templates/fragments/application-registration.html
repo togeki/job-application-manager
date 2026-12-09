@@ -421,6 +421,21 @@
             if (dialog.dataset.open === "true") {
 
                 dialog.showModal();
+
+            } else {
+
+                // Open the registration dialog from the dashboard
+                const url = new URL(window.location.href);
+
+                if (url.searchParams.get("register") === "true") {
+
+                    url.searchParams.delete("register");
+
+                    window.history.replaceState(
+                        window.history.state, "", url);
+
+                    openButton.click();
+                }
             }
 
         })();

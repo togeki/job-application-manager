@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 // Unified read-only calendar entry
 public record CalendarEntry(
 
+        Long sourceId,
         Long applicationId,
         String companyName,
         String title,
