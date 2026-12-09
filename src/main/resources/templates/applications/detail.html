@@ -445,7 +445,8 @@
                     <article class="activity-card"
                             th:each="stage : ${stages}"
                             th:with="linkedSchedules=${schedulesByStage.get(stage.id)},
-                                    multiple=${#lists.size(linkedSchedules) > 1}"
+                                    multiple=${#lists.size(linkedSchedules) > 1},
+                                    linkedDeadlines=${deadlinesByStage.get(stage.id)}"
                             th:attr="data-stage-card='true',
                                     data-status=${stage.status},
                                     data-stage-id=${stage.id},
@@ -546,7 +547,8 @@
                         <div class="activity-body"
                             th:if="${stage.resultAt != null
                                 or stage.remarks != null
-                                or !#lists.isEmpty(linkedSchedules)}">
+                                or !#lists.isEmpty(linkedSchedules)
+                                or !#lists.isEmpty(linkedDeadlines)}">
 
                             <!-- Linked schedules -->
                             <div class="linked-schedule"
@@ -720,6 +722,91 @@
                                     rel="noopener noreferrer">
                                         Web会議リンク
                                     </a>
+
+                                </div>
+
+                            </div>
+
+                            <!-- Linked deadline tasks -->
+                            <div class="stage-deadlines"
+                                th:unless="${#lists.isEmpty(linkedDeadlines)}">
+
+                                <div class="stage-deadline"
+                                    th:each="deadline : ${linkedDeadlines}"
+                                    th:classappend="${deadline.completed
+                                        ? 'is-completed' : ''}">
+
+                                    <!-- Deadline icon -->
+                                    <svg viewBox="0 0 24 24"
+                                        width="16"
+                                        height="16"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="1.7"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        aria-hidden="true">
+
+                                        <circle cx="12" cy="12" r="9"/>
+
+                                        <path d="M12 7v5l3 2"/>
+
+                                    </svg>
+
+                                    <!-- Deadline information -->
+                                    <div class="stage-deadline-content">
+
+                                        <span class="stage-deadline-title"
+                                            th:text="${deadline.title}">
+                                            履歴書提出
+                                        </span>
+
+                                        <span class="stage-deadline-date">
+
+                                            <span th:if="${deadline.dueDateOnly}"
+                                                th:text="${#temporals.format(
+                                                    deadline.dueAt, 'yyyy/MM/dd')}">
+                                            </span>
+
+                                            <span th:unless="${deadline.dueDateOnly}"
+                                                th:text="${#temporals.format(
+                                                    deadline.dueAt, 'yyyy/MM/dd HH:mm')}">
+                                            </span>
+
+                                            締切
+
+                                        </span>
+
+                                    </div>
+
+                                    <span class="muted text-small"
+                                        th:if="${deadline.completed}">
+                                        完了済み
+                                    </span>
+
+                                    <!-- Reuse the existing task editor -->
+                                    <button type="button"
+                                            class="activity-edit"
+                                            data-edit-todo
+                                            data-planning-deadline
+                                            th:attr="data-todo-id=${deadline.id},
+                                                    data-completed=${deadline.completed
+                                                        ? 'true' : 'false'},
+                                                    data-title=${deadline.title},
+                                                    data-description=${deadline.description},
+                                                    data-stage-id=${stage.id},
+                                                    data-due-date=${#temporals.format(
+                                                        deadline.dueAt, 'yyyy-MM-dd')},
+                                                    data-due-time=${deadline.dueDateOnly
+                                                        ? '' : #temporals.format(
+                                                            deadline.dueAt, 'HH:mm')},
+                                                    data-edit-action=@{/applications/{appId}/todos/{todoId}(
+                                                        appId=${jobApplication.id},
+                                                        todoId=${deadline.id})}">
+
+                                        編集
+
+                                    </button>
 
                                 </div>
 

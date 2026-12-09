@@ -1,4 +1,3 @@
-
 package com.togeki.jobmanager.application;
 
 import java.util.LinkedHashMap;
@@ -37,6 +36,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.text.Normalizer;
 import java.util.Locale;
+
+import com.togeki.jobmanager.todo.Todo;
 
 @Controller
 @RequestMapping("/applications")
@@ -350,9 +351,35 @@ public class ApplicationController {
         }
 
         // Load tasks belonging to this application
+        List<Todo> todos = todoService.findByApplicationId(id);
+
+        model.addAttribute("todos", todos);
+
+        // Group deadline tasks by selection stage
+        Map<Long, List<Todo>> deadlinesByStage =
+                new LinkedHashMap<>();
+
+        for (SelectionStage stage : stages) {
+
+        deadlinesByStage.put(
+                stage.getId(), new ArrayList<>());
+        }
+
+        for (Todo todo : todos) {
+
+        if (todo.getSelectionStage() != null
+                && todo.getDueAt() != null) {
+
+                deadlinesByStage
+                        .computeIfAbsent(
+                                todo.getSelectionStage().getId(),
+                                key -> new ArrayList<>())
+                        .add(todo);
+        }
+        }
+
         model.addAttribute(
-                "todos",
-                todoService.findByApplicationId(id));
+                "deadlinesByStage", deadlinesByStage);
 
         // Initialize the task dialog form
         if (!model.containsAttribute("todoForm")) {
@@ -615,22 +642,52 @@ public class ApplicationController {
                         "duplicateOrder",
                         "表示順が重複しました。もう一度お試しください。");
 
+            } else if ("Select an existing deadline to update."
+                    .equals(ex.getMessage())) {
+
+            result.reject(
+                    "deadlineConflict",
+                    "登録済みの期限があります。"
+                    + "既存のタスクを編集してください。");
+
+            } else if ("Invalid deadline task."
+                    .equals(ex.getMessage())) {
+
+            result.reject(
+                    "deadlineInvalid",
+                    "期限タスクの状態が変更されています。"
+                    + "入力内容を確認してください。");
+
             } else {
 
-                result.reject(
-                        "invalid",
-                        "入力内容を確認してください。");
+            result.reject(
+                    "invalid",
+                    "入力内容を確認してください。");
             }
-
             model.addAttribute(
                     "planningDialogOpen", true);
 
             return renderDetail(id, model);
         }
 
-        String message = form.hasSchedule()
-                ? "選考ステップと日程を登録しました。"
-                : "選考ステップを登録しました。";
+        String message;
+
+        if (form.hasSchedule() && form.hasDeadline()) {
+
+        message = "選考ステップ・日程・期限を登録しました。";
+
+        } else if (form.hasDeadline()) {
+
+        message = "選考ステップと期限を登録しました。";
+
+        } else if (form.hasSchedule()) {
+
+        message = "選考ステップと日程を登録しました。";
+
+        } else {
+
+        message = "選考ステップを登録しました。";
+        }
 
         redirectAttributes.addFlashAttribute(
                 "successMessage", message);

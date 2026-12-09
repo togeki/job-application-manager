@@ -2112,3 +2112,107 @@ a.calendar-day:hover {
         min-width: 145px;
     }
 }
+
+/* Optional deadline section in the planning dialog */
+
+.planning-deadline-section {
+    margin-top: 18px;
+    margin-bottom: 18px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #f8fafc;
+}
+
+.planning-deadline-summary {
+    padding: 12px 14px;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.planning-deadline-section[open]
+.planning-deadline-summary {
+    border-bottom: 1px solid var(--border);
+}
+
+#planningDeadlineFields {
+    padding: 14px;
+}
+
+#planningMultipleDeadlineHint {
+    margin: 14px;
+}
+
+/* Deadlines inside selection stage cards */
+
+.stage-deadlines {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+}
+
+.stage-deadline {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+}
+
+.stage-deadline + .stage-deadline {
+    margin-top: 4px;
+}
+
+.stage-deadline > svg {
+    color: #b45309;
+    flex-shrink: 0;
+}
+
+.stage-deadline-content {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    min-width: 0;
+}
+
+.stage-deadline-title {
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.stage-deadline-date {
+    color: #b45309;
+    font-size: 12px;
+}
+
+.stage-deadline.is-completed
+.stage-deadline-title {
+    color: var(--muted);
+    text-decoration: line-through;
+}
+
+.stage-deadline.is-completed
+.stage-deadline-date,
+.stage-deadline.is-completed > svg {
+    color: var(--muted);
+}
+
+.stage-deadline .activity-edit {
+    flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+
+    .stage-deadline-content {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .planning-deadline-summary {
+        padding: 10px 12px;
+    }
+}

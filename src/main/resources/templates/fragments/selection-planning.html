@@ -221,6 +221,84 @@
 
                 </div>
 
+                <!-- Optional deadline information -->
+                <details class="planning-deadline-section"
+                        id="planningDeadlineSection">
+
+                    <summary class="planning-deadline-summary">
+                        提出・受検期限（任意）
+                    </summary>
+
+                    <p id="planningMultipleDeadlineHint"
+                    class="form-hint"
+                    hidden>
+
+                        複数の期限が登録されています。
+                        各タスクを個別に編集してください。
+
+                    </p>
+
+                    <div id="planningDeadlineFields">
+
+                        <input type="hidden"
+                            th:field="*{deadlineTodoId}">
+
+                        <div class="field">
+
+                            <label for="planningDeadlineTitle">
+                                提出・受検内容
+                            </label>
+
+                            <input id="planningDeadlineTitle"
+                                type="text"
+                                th:field="*{deadlineTitle}"
+                                maxlength="200"
+                                placeholder="例：履歴書提出">
+
+                            <p class="muted text-small">
+                                空欄の場合は選考ステップ名を使用します。
+                            </p>
+
+                        </div>
+
+                        <div class="form-grid">
+
+                            <div class="field">
+
+                                <label for="planningDeadlineDate">
+                                    締切日
+                                </label>
+
+                                <input id="planningDeadlineDate"
+                                    type="date"
+                                    th:field="*{deadlineDate}">
+
+                            </div>
+
+                            <div class="field">
+
+                                <label for="planningDeadlineTime">
+                                    締切時刻
+                                </label>
+
+                                <input id="planningDeadlineTime"
+                                    type="time"
+                                    step="60"
+                                    th:field="*{deadlineTime}">
+
+                            </div>
+
+                        </div>
+
+                        <p class="form-hint">
+                            締切日を入力すると、関連タスクが自動登録されます。
+                            時刻を指定しない場合は当日終了までとなります。
+                        </p>
+
+                    </div>
+
+                </details>
+
                 <!-- Result information and remarks -->
                 <div class="form-section">
 
@@ -303,6 +381,15 @@
             const stageOnlyHint =
                 document.getElementById("planningStageOnlyHint");
 
+            const deadlineSection =
+                document.getElementById("planningDeadlineSection");
+
+            const deadlineFields =
+                document.getElementById("planningDeadlineFields");
+
+            const multipleDeadlineHint =
+                document.getElementById("planningMultipleDeadlineHint");
+
             // Set a form field value
             function setField(name, value) {
 
@@ -330,6 +417,17 @@
                 setField("meetingUrl", "");
                 setField("location", "");
 
+                // Reset deadline information
+                setField("deadlineTodoId", "");
+                setField("deadlineTitle", "");
+                setField("deadlineDate", "");
+                setField("deadlineTime", "");
+
+                deadlineSection.open = false;
+
+                deadlineFields.hidden = false;
+
+                multipleDeadlineHint.hidden = true;
             }
 
             // Hide errors from a previous submission
@@ -357,6 +455,42 @@
                         field.disabled = stageOnly;
 
                     });
+            }
+
+            // Load the existing deadline for the selected stage
+            function loadStageDeadline(stageCard) {
+
+                const openDeadlines = [
+                    ...stageCard.querySelectorAll(
+                        "[data-planning-deadline]")
+                ].filter(element =>
+                    element.dataset.completed === "false"
+                );
+
+                // A single deadline can be edited directly
+                if (openDeadlines.length === 1) {
+
+                    const data = openDeadlines[0].dataset;
+
+                    setField("deadlineTodoId", data.todoId);
+
+                    setField("deadlineTitle", data.title);
+
+                    setField("deadlineDate", data.dueDate);
+
+                    setField("deadlineTime", data.dueTime);
+
+                    deadlineSection.open = true;
+
+                } else if (openDeadlines.length > 1) {
+
+                    // Avoid guessing which deadline should be updated
+                    deadlineSection.open = true;
+
+                    deadlineFields.hidden = true;
+
+                    multipleDeadlineHint.hidden = false;
+                }
             }
 
             // Open the dialog in create mode
@@ -443,6 +577,9 @@
 
                         }
 
+                        // Restore the linked deadline information
+                        loadStageDeadline(stageCard);
+
                         // Hide schedule fields when editing only a stage
                         const stageOnly =
                             schedules.length > 1 &&
@@ -484,8 +621,9 @@
                 setScheduleVisibility(
                     dialog.dataset.stageOnly === "true");
 
-                dialog.showModal();
+                deadlineSection.open = true;
 
+                dialog.showModal();
             }
 
         })();

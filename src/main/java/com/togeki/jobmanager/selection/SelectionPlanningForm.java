@@ -59,6 +59,19 @@ public class SelectionPlanningForm {
     public SelectionPlanningForm() {
     }
 
+    // Optional deadline information
+
+    private Long deadlineTodoId;
+
+    @Size(max = 200, message = "提出・受検内容は200文字以内で入力してください。")
+    private String deadlineTitle;
+
+    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+    private LocalDate deadlineDate;
+
+    @DateTimeFormat(pattern = "HH:mm")
+    private LocalTime deadlineTime;
+
     // Determine whether a schedule should be created
     public boolean hasSchedule() {
         return eventDate != null;
@@ -179,5 +192,55 @@ public class SelectionPlanningForm {
 
     public void setLocation(String location) {
         this.location = location;
+    }
+
+    // Determine whether a deadline should be registered
+    public boolean hasDeadline() {
+        return deadlineDate != null;
+    }
+
+    // Require a date when deadline information is provided
+    @AssertTrue(message = "提出・受検期限の締切日を入力してください。")
+    public boolean isDeadlineInputValid() {
+
+        if (hasDeadline()) {
+            return true;
+        }
+
+        return deadlineTodoId == null
+                && deadlineTime == null
+                && !hasText(deadlineTitle);
+    }
+
+    public Long getDeadlineTodoId() {
+        return deadlineTodoId;
+    }
+
+    public void setDeadlineTodoId(Long deadlineTodoId) {
+        this.deadlineTodoId = deadlineTodoId;
+    }
+
+    public String getDeadlineTitle() {
+        return deadlineTitle;
+    }
+
+    public void setDeadlineTitle(String deadlineTitle) {
+        this.deadlineTitle = deadlineTitle;
+    }
+
+    public LocalDate getDeadlineDate() {
+        return deadlineDate;
+    }
+
+    public void setDeadlineDate(LocalDate deadlineDate) {
+        this.deadlineDate = deadlineDate;
+    }
+
+    public LocalTime getDeadlineTime() {
+        return deadlineTime;
+    }
+
+    public void setDeadlineTime(LocalTime deadlineTime) {
+        this.deadlineTime = deadlineTime;
     }
 }

@@ -1,4 +1,3 @@
-
 package com.togeki.jobmanager.selection;
 
 import java.time.LocalDateTime;
@@ -14,18 +13,25 @@ import java.util.Objects;
 
 import com.togeki.jobmanager.schedule.Schedule;
 
+import com.togeki.jobmanager.todo.Todo;
+import com.togeki.jobmanager.todo.TodoForm;
+import com.togeki.jobmanager.todo.TodoService;
+
 @Service
 public class SelectionPlanningService {
 
     private final SelectionStageService stageService;
     private final ScheduleService scheduleService;
+    private final TodoService todoService;
 
     public SelectionPlanningService(
             SelectionStageService stageService,
-            ScheduleService scheduleService) {
+            ScheduleService scheduleService,
+            TodoService todoService) {
 
         this.stageService = stageService;
         this.scheduleService = scheduleService;
+        this.todoService = todoService;
     }
 
     // Create a stage and automatically create its schedule
@@ -63,6 +69,15 @@ public class SelectionPlanningService {
                     stage.getId(),
                     beforeStageId);
         }
+
+        // Register the deadline in the same transaction
+        if (form.getDeadlineTodoId() != null) {
+
+            throw new IllegalArgumentException(
+                    "Invalid deadline task.");
+        }
+
+        saveDeadline(applicationId, stage, form);
 
         // No event date means no schedule
         if (!form.hasSchedule()) {
@@ -165,6 +180,9 @@ public class SelectionPlanningService {
                 form.getResultAt(),
                 form.getRemarks());
 
+        // Create or update the linked deadline
+        saveDeadline(applicationId, updatedStage, form);
+
         // Stage-only update
         if (!form.hasSchedule()) {
             return;
@@ -209,6 +227,98 @@ public class SelectionPlanningService {
                     form.isDateOnly(),
                     form.getMeetingUrl(),
                     form.getLocation());
+        }
+    }
+
+    // Create or update a deadline linked to the selection stage
+    private void saveDeadline(
+            Long applicationId,
+            SelectionStage stage,
+            SelectionPlanningForm form) {
+
+        if (!form.isDeadlineInputValid()) {
+
+            throw new IllegalArgumentException(
+                    "Invalid deadline information.");
+        }
+
+        // No deadline was supplied
+        if (!form.hasDeadline()) {
+            return;
+        }
+
+        Long todoId = form.getDeadlineTodoId();
+
+        Todo existingTodo = null;
+
+        if (todoId != null) {
+
+            // Verify ownership of the selected task
+            existingTodo = todoService.findById(
+                    applicationId, todoId);
+
+            if (existingTodo.getSelectionStage() == null
+                    || !Objects.equals(
+                            existingTodo.getSelectionStage().getId(),
+                            stage.getId())
+                    || existingTodo.isCompleted()
+                    || existingTodo.getDueAt() == null) {
+
+                throw new IllegalArgumentException(
+                        "Invalid deadline task.");
+            }
+
+        } else {
+
+            // Prevent accidental duplicate deadline creation
+            boolean hasOpenDeadline = todoService
+                    .findByApplicationId(applicationId)
+                    .stream()
+                    .anyMatch(todo ->
+                            !todo.isCompleted()
+                            && todo.getDueAt() != null
+                            && todo.getSelectionStage() != null
+                            && Objects.equals(
+                                todo.getSelectionStage().getId(),
+                                stage.getId()));
+
+            if (hasOpenDeadline) {
+
+                throw new IllegalArgumentException(
+                        "Select an existing deadline to update.");
+            }
+        }
+
+        // Use the stage name when no custom title is supplied
+        String deadlineTitle = form.getDeadlineTitle();
+
+        if (deadlineTitle == null || deadlineTitle.isBlank()) {
+
+            deadlineTitle = stage.getStageName();
+        }
+
+        // Reuse the existing task form and business logic
+        TodoForm todoForm = new TodoForm();
+
+        todoForm.setTitle(deadlineTitle);
+        todoForm.setSelectionStageId(stage.getId());
+        todoForm.setDueDate(form.getDeadlineDate());
+        todoForm.setDueTime(form.getDeadlineTime());
+
+        if (existingTodo == null) {
+
+            todoService.create(applicationId, todoForm);
+
+        } else {
+
+            // Preserve the original task description
+            todoForm.setDescription(
+                    existingTodo.getDescription());
+
+            todoService.update(
+                    applicationId,
+                    existingTodo.getId(),
+                    todoForm);
         }
     }
 
