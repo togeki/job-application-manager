@@ -1,4 +1,3 @@
-
 package com.togeki.jobmanager.todo;
 
 import java.util.List;
@@ -6,6 +5,8 @@ import java.util.Optional;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.time.LocalDateTime;
 
 public interface TodoRepository
         extends JpaRepository<Todo, Long> {
@@ -28,4 +29,15 @@ public interface TodoRepository
             "selectionStage"
     })
     List<Todo> findAllByOrderByIdDesc();
+
+    // Find task deadlines within a date range
+    @EntityGraph(attributePaths = {
+            "application",
+            "application.company",
+            "selectionStage"
+    })
+    List<Todo>
+        findByDueAtGreaterThanEqualAndDueAtLessThanOrderByDueAtAscIdAsc(
+                LocalDateTime start,
+                LocalDateTime end);
 }

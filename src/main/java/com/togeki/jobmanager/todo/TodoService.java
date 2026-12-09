@@ -1,4 +1,3 @@
-
 package com.togeki.jobmanager.todo;
 
 import java.time.LocalDateTime;
@@ -68,6 +67,24 @@ public class TodoService {
                             Comparator.reverseOrder())
                 )
                 .toList();
+    }
+
+    // Find task deadlines for the calendar
+    @Transactional(readOnly = true)
+    public List<Todo> findByDateRange(
+            LocalDateTime start,
+            LocalDateTime end) {
+
+        if (start == null || end == null ||
+                !start.isBefore(end)) {
+
+            throw new IllegalArgumentException(
+                    "Invalid date range.");
+        }
+
+        return todoRepository
+                .findByDueAtGreaterThanEqualAndDueAtLessThanOrderByDueAtAscIdAsc(
+                        start, end);
     }
 
     // Convert a stored deadline to its effective deadline

@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>カレンダー | Job Manager</title>
+
+    <link rel="stylesheet"
+          th:href="@{/css/app.css}">
+
+</head>
+
+<body>
+
+<div class="app-layout">
+
+    <!-- Shared sidebar -->
+    <aside th:replace="~{fragments/sidebar ::
+        sidebar('calendar')}">
+    </aside>
+
+    <main class="workspace">
+
+        <div class="page-container calendar-container">
+
+            <!-- Page header -->
+            <header class="page-header">
+
+                <div class="flex-between">
+
+                    <div>
+
+                        <h1>カレンダー</h1>
+
+                        <p class="muted">
+                            面接・説明会・提出期限を確認します。
+                        </p>
+
+                    </div>
+
+                    <a class="btn btn-secondary"
+                       th:href="@{/calendar}">
+                        今日
+                    </a>
+
+                </div>
+
+            </header>
+
+            <!-- Monthly calendar -->
+            <section class="panel calendar-panel">
+
+                <!-- Month navigation -->
+                <div class="calendar-toolbar">
+
+                    <a class="icon-button calendar-nav"
+                       th:if="${previousDate != null}"
+                       th:href="@{/calendar(
+                           date=${previousDate.toString()})}"
+                       aria-label="前月"
+                       title="前月">
+
+                        <svg viewBox="0 0 24 24"
+                             width="20"
+                             height="20"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="1.8"
+                             stroke-linecap="round"
+                             stroke-linejoin="round"
+                             aria-hidden="true">
+
+                            <path d="m15 18-6-6 6-6"/>
+
+                        </svg>
+
+                    </a>
+
+                    <h2 class="calendar-month"
+                        th:text="${monthLabel}">
+                        2026年12月
+                    </h2>
+
+                    <a class="icon-button calendar-nav"
+                       th:if="${nextDate != null}"
+                       th:href="@{/calendar(
+                           date=${nextDate.toString()})}"
+                       aria-label="翌月"
+                       title="翌月">
+
+                        <svg viewBox="0 0 24 24"
+                             width="20"
+                             height="20"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="1.8"
+                             stroke-linecap="round"
+                             stroke-linejoin="round"
+                             aria-hidden="true">
+
+                            <path d="m9 18 6-6-6-6"/>
+
+                        </svg>
+
+                    </a>
+
+                </div>
+
+                <!-- Calendar grid -->
+                <div class="calendar-grid">
+
+                    <!-- Weekday labels -->
+                    <div class="calendar-weekday sunday">日</div>
+                    <div class="calendar-weekday">月</div>
+                    <div class="calendar-weekday">火</div>
+                    <div class="calendar-weekday">水</div>
+                    <div class="calendar-weekday">木</div>
+                    <div class="calendar-weekday">金</div>
+                    <div class="calendar-weekday saturday">土</div>
+
+                    <!-- Calendar day cells -->
+                    <div class="calendar-cell"
+                         th:each="day : ${days}"
+                         th:with="inMonth=${!day.isBefore(monthStart)
+                             and day.isBefore(monthEnd)},
+                             items=${entriesByDate.get(day)}"
+                         th:classappend="${inMonth
+                             ? (day.equals(selectedDate)
+                                 ? 'is-selected' : '')
+                             : 'outside-month'}">
+
+                        <!-- Current month day -->
+                        <a class="calendar-day"
+                           th:if="${inMonth}"
+                           th:href="@{/calendar(
+                               date=${day.toString()})}"
+                           th:attr="aria-label=${#temporals.format(
+                               day, 'yyyy/MM/dd')
+                               + '、予定'
+                               + #lists.size(items) + '件'},
+                               aria-current=${day.equals(today)
+                                   ? 'date' : null}">
+
+                            <span class="calendar-day-number"
+                                  th:classappend="${day.equals(today)
+                                      ? 'is-today' : ''}"
+                                  th:text="${day.getDayOfMonth()}">
+                                1
+                            </span>
+
+                            <!-- Show up to two event previews -->
+                            <div class="calendar-events">
+
+                                <span class="calendar-event"
+                                      th:each="entry, stat : ${items}"
+                                      th:if="${stat.index < 2}"
+                                      th:classappend="${'kind-'
+                                          + entry.type()
+                                          + (entry.completed()
+                                              ? ' is-completed' : '')}"
+                                      th:text="${entry.companyName()
+                                          + ' ' + entry.title()}"
+                                      th:title="${entry.companyName()
+                                          + ' / ' + entry.title()
+                                          + ' / ' + entry.timeLabel()}">
+
+                                    一次面接
+
+                                </span>
+
+                                <!-- Additional event count -->
+                                <span class="calendar-more"
+                                      th:if="${#lists.size(items) > 2}"
+                                      th:text="${'+'
+                                          + (#lists.size(items) - 2)
+                                          + '件'}">
+                                </span>
+
+                            </div>
+
+                        </a>
+
+                        <!-- Adjacent month day -->
+                        <div class="calendar-day"
+                             th:unless="${inMonth}">
+
+                            <span class="calendar-day-number"
+                                  th:text="${day.getDayOfMonth()}">
+                            </span>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <!-- Calendar legend -->
+                <div class="calendar-legend">
+
+                    <span>
+                        <i class="calendar-dot kind-INTERVIEW"></i>
+                        面接
+                    </span>
+
+                    <span>
+                        <i class="calendar-dot kind-EXAM"></i>
+                        試験
+                    </span>
+
+                    <span>
+                        <i class="calendar-dot kind-BRIEFING"></i>
+                        説明会
+                    </span>
+
+                    <span>
+                        <i class="calendar-dot kind-OTHER"></i>
+                        その他
+                    </span>
+
+                    <span>
+                        <i class="calendar-dot kind-DEADLINE"></i>
+                        締切
+                    </span>
+
+                </div>
+
+            </section>
+
+            <!-- Selected day agenda -->
+            <section class="panel" id="calendarAgenda">
+
+                <div class="flex-between section-header">
+
+                    <div>
+
+                        <h2>
+
+                            <span th:text="${#temporals.format(
+                                selectedDate, 'yyyy/MM/dd')}">
+                            </span>
+
+                            の予定
+
+                        </h2>
+
+                        <p class="muted text-small">
+
+                            <span th:text="${#lists.size(
+                                selectedEntries)}">
+                                0
+                            </span>
+
+                            件の予定があります。
+
+                        </p>
+
+                    </div>
+
+                </div>
+
+                <!-- Empty state -->
+                <div class="empty-state"
+                     th:if="${#lists.isEmpty(selectedEntries)}">
+
+                    この日の予定はありません。
+
+                </div>
+
+                <!-- Daily agenda list -->
+                <div class="calendar-agenda">
+
+                    <article class="calendar-agenda-item"
+                             th:each="entry : ${selectedEntries}"
+                             th:classappend="${entry.completed()
+                                 ? 'is-completed' : ''}">
+
+                        <!-- Event type indicator -->
+                        <div class="calendar-agenda-marker"
+                             th:classappend="${'kind-'
+                                 + entry.type()}">
+                        </div>
+
+                        <!-- Event information -->
+                        <div class="calendar-agenda-content">
+
+                            <div class="calendar-agenda-heading">
+
+                                <h3 th:text="${entry.title()}">
+                                    一次面接
+                                </h3>
+
+                                <span class="calendar-type-label"
+                                      th:classappend="${'kind-'
+                                          + entry.type()}"
+                                      th:text="${entry.typeLabel()}">
+                                </span>
+
+                            </div>
+
+                            <!-- Application link -->
+                            <a class="calendar-company-link"
+                               th:href="@{/applications/{id}(
+                                   id=${entry.applicationId()})}"
+                               th:text="${entry.companyName()}">
+                                企業名
+                            </a>
+
+                            <!-- Location -->
+                            <p class="muted text-small"
+                               th:if="${entry.location() != null}"
+                               th:text="${entry.location()}">
+                            </p>
+
+                            <!-- Meeting link -->
+                            <a class="text-small"
+                               th:if="${entry.meetingUrl() != null}"
+                               th:href="${entry.meetingUrl()}"
+                               target="_blank"
+                               rel="noopener noreferrer">
+                                Web会議に参加 ↗
+                            </a>
+
+                        </div>
+
+                        <!-- Time and deadline status -->
+                        <div class="calendar-agenda-time">
+
+                            <span th:text="${entry.timeLabel()}">
+                                14:00
+                            </span>
+
+                            <span class="task-overdue-label"
+                                  th:if="${entry.overdue()}">
+                                期限超過
+                            </span>
+
+                            <span class="calendar-completed-label"
+                                  th:if="${entry.completed()}">
+                                完了済み
+                            </span>
+
+                        </div>
+
+                    </article>
+
+                </div>
+
+            </section>
+
+        </div>
+
+    </main>
+
+</div>
+
+</body>
+</html>
