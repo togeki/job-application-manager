@@ -2470,3 +2470,139 @@ a.calendar-day:hover {
         padding: 12px;
     }
 }
+
+/* Companies without applications */
+
+#unappliedCompanies {
+    scroll-margin-top: 20px;
+}
+
+.unapplied-company-list {
+    border-top: 1px solid var(--border);
+}
+
+.unapplied-company-item {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.unapplied-company-item:last-child {
+    border-bottom: none;
+}
+
+.unapplied-company-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 42px;
+    height: 42px;
+    border-radius: 9px;
+    background: #f1f5f9;
+    color: var(--muted);
+}
+
+.unapplied-company-content {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.unapplied-company-item .button-group form {
+    margin: 0;
+}
+
+/* Company form */
+
+.company-form-panel {
+    max-width: 680px;
+}
+
+.company-form-panel .field {
+    margin-bottom: 20px;
+}
+
+.company-form-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+}
+
+/* Application detail tabs */
+
+.application-detail-tabs {
+    display: flex;
+    align-items: stretch;
+    gap: 24px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+}
+
+.application-detail-tab {
+    flex-shrink: 0;
+    padding: 12px 4px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.application-detail-tab:hover {
+    color: var(--primary);
+}
+
+.application-detail-tab[aria-selected="true"] {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+    font-weight: 600;
+}
+
+.application-detail-tab:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -3px;
+    border-radius: 4px;
+}
+
+/* Responsive workspace */
+
+@media (max-width: 640px) {
+
+    .unapplied-company-item {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .unapplied-company-item .button-group {
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    .unapplied-company-icon {
+        width: 36px;
+        height: 36px;
+    }
+
+    .application-detail-tabs {
+        gap: 16px;
+        margin-bottom: 14px;
+    }
+
+    .application-detail-tab {
+        padding: 12px 2px;
+        font-size: 13px;
+    }
+
+    .company-form-footer > .btn {
+        flex: 1;
+    }
+}

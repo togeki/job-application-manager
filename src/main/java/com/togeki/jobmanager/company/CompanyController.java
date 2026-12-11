@@ -23,18 +23,11 @@ public class CompanyController {
         this.companyService = companyService;
     }
 
-    // List and search
+    // Redirect the legacy company list to the unified workspace
     @GetMapping
-    public String list(
-            @RequestParam(required = false) String keyword,
-            Model model) {
+    public String list() {
 
-        model.addAttribute("companies",
-                companyService.findAll(keyword));
-        model.addAttribute("keyword",
-                keyword == null ? "" : keyword);
-
-        return "companies/list";
+        return "redirect:/applications#unappliedCompanies";
     }
 
     // New company form
@@ -75,7 +68,7 @@ public class CompanyController {
         redirectAttributes.addFlashAttribute(
                 "successMessage", "企業を登録しました。");
 
-        return "redirect:/companies";
+        return "redirect:/applications#unappliedCompanies";
     }
 
     // Edit company form
@@ -129,7 +122,7 @@ public class CompanyController {
         redirectAttributes.addFlashAttribute(
                 "successMessage", "企業情報を更新しました。");
 
-        return "redirect:/companies";
+        return "redirect:/applications#unappliedCompanies";
     }
 
     // Delete company
@@ -154,7 +147,7 @@ public class CompanyController {
                     "応募記録がある企業は削除できません。");
         }
 
-        return "redirect:/companies";
+        return "redirect:/applications#unappliedCompanies";
     }
 
     private Company getCompanyOr404(Long id) {

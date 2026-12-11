@@ -39,6 +39,11 @@ import java.util.Locale;
 
 import com.togeki.jobmanager.todo.Todo;
 
+import com.togeki.jobmanager.company.Company;
+
+import java.util.HashSet;
+import java.util.Set;
+
 @Controller
 @RequestMapping("/applications")
 public class ApplicationController {
@@ -148,9 +153,35 @@ public class ApplicationController {
         model.addAttribute(
                 "nextActions", nextActions);
 
+        // Load all companies for registration
+        List<Company> companies =
+                companyService.findAll(null);
+
+        // Identify companies with existing applications
+        Set<Long> appliedCompanyIds =
+                new HashSet<>();
+
+        for (Application application : allApplications) {
+
+            appliedCompanyIds.add(
+                    application.getCompany().getId());
+        }
+
+        // Keep companies without application records accessible
+        List<Company> unappliedCompanies =
+                companies.stream()
+
+                        .filter(company ->
+                            !appliedCompanyIds.contains(
+                                company.getId()))
+
+                        .toList();
+
         model.addAttribute(
-                "companies",
-                companyService.findAll(null));
+                "companies", companies);
+
+        model.addAttribute(
+                "unappliedCompanies", unappliedCompanies);
 
         model.addAttribute(
                 "statusOptions", statusOptions);

@@ -353,6 +353,152 @@
 
             </section>
 
+            <!-- Companies without applications -->
+            <section class="panel"
+                    id="unappliedCompanies">
+
+                <div class="flex-between section-header">
+
+                    <div>
+
+                        <h2>
+                            未応募の企業
+                            <span class="muted text-small"
+                                th:text="${#lists.size(unappliedCompanies)
+                                    + '件'}">
+                            </span>
+                        </h2>
+
+                        <p class="muted text-small">
+                            まだ応募記録が登録されていない企業です。
+                        </p>
+
+                    </div>
+
+                    <a class="btn btn-secondary"
+                    th:href="@{/companies/new}">
+                        ＋ 企業のみ登録
+                    </a>
+
+                </div>
+
+                <!-- Empty state -->
+                <div class="empty-state"
+                    th:if="${#lists.isEmpty(unappliedCompanies)}">
+
+                    未応募の企業はありません。
+
+                </div>
+
+                <!-- Company list -->
+                <div class="unapplied-company-list"
+                    th:unless="${#lists.isEmpty(unappliedCompanies)}">
+
+                    <article class="unapplied-company-item"
+                            th:each="company : ${unappliedCompanies}">
+
+                        <div class="unapplied-company-icon">
+
+                            <svg viewBox="0 0 24 24"
+                                width="22"
+                                height="22"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.5"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                aria-hidden="true">
+
+                                <rect x="4" y="3"
+                                    width="16" height="18" rx="2"/>
+
+                                <path d="M9 21v-4h6v4
+                                        M8 7h2m4 0h2
+                                        M8 11h2m4 0h2"/>
+
+                            </svg>
+
+                        </div>
+
+                        <div class="unapplied-company-content">
+
+                            <h3 th:text="${company.name}">
+                                企業名
+                            </h3>
+
+                            <p class="muted text-small"
+                            th:text="${company.industry != null
+                                ? company.industry
+                                : '業種未登録'}">
+                            </p>
+
+                            <a class="text-small"
+                            th:if="${company.websiteUrl != null}"
+                            th:href="${company.websiteUrl}"
+                            target="_blank"
+                            rel="noopener noreferrer">
+                                公式サイト ↗
+                            </a>
+
+                        </div>
+
+                        <div class="button-group">
+
+                            <a class="btn btn-secondary"
+                            th:href="@{/companies/{id}/edit(
+                                id=${company.id})}">
+
+                                編集
+
+                            </a>
+
+                            <button type="button"
+                                    class="btn btn-primary"
+                                    th:attr="data-register-company=${company.id}">
+
+                                応募登録
+
+                            </button>
+
+                            <form method="post"
+                                th:action="@{/companies/{id}/delete(
+                                    id=${company.id})}"
+                                onsubmit="return confirm('この企業を削除しますか？');">
+
+                                <button type="submit"
+                                        class="icon-button delete-icon"
+                                        aria-label="企業を削除"
+                                        title="企業を削除">
+
+                                    <svg viewBox="0 0 24 24"
+                                        width="16"
+                                        height="16"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="1.7"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        aria-hidden="true">
+
+                                        <path d="M3 6h18M9 6V3h6v3
+                                                M5 6l1 15h12l1-15"/>
+
+                                        <path d="M10 10v7M14 10v7"/>
+
+                                    </svg>
+
+                                </button>
+
+                            </form>
+
+                        </div>
+
+                    </article>
+
+                </div>
+
+            </section>
+
         </div>
 
     </main>
@@ -385,6 +531,70 @@
 
             // Navigation remains available without storage
         }
+
+    })();
+</script>
+
+<script>
+    (() => {
+
+        const openButton =
+            document.getElementById(
+                "openRegistrationDialog");
+
+        const companySelect =
+            document.getElementById(
+                "registrationCompanyId");
+
+        if (!openButton || !companySelect) {
+
+            return;
+        }
+
+        // Register an application for an existing company
+        document
+            .querySelectorAll("[data-register-company]")
+            .forEach(button => {
+
+                button.addEventListener("click", () => {
+
+                    const companyId =
+                        button.dataset.registerCompany;
+
+                    const exists =
+                        [...companySelect.options]
+                            .some(option =>
+                                option.value === companyId);
+
+                    if (!exists) {
+
+                        return;
+                    }
+
+                    // Open and reset the original dialog
+                    openButton.click();
+
+                    // Select the existing company
+                    companySelect.value = companyId;
+
+                    companySelect.dispatchEvent(
+                        new Event("change", {
+                            bubbles: true
+                        })
+                    );
+
+                    const positionInput =
+                        document.getElementById(
+                            "registrationPositionName");
+
+                    if (positionInput) {
+
+                        positionInput.focus();
+                    }
+
+                });
+
+            });
 
     })();
 </script>
