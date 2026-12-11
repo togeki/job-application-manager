@@ -44,7 +44,8 @@
 
                     <button type="button"
                             class="btn btn-primary"
-                            id="openRegistrationDialog">
+                            id="openRegistrationDialog"
+                            th:if="${totalCount > 0}">
                         ＋ 新規登録
                     </button>
 
@@ -63,10 +64,16 @@
                th:text="${errorMessage}">
             </p>
 
-            <!-- Application list -->
-            <section class="panel application-list-panel">
 
-                <div class="flex-between list-heading">
+            <!-- Application list -->
+            <section class="panel application-list-panel"
+                    id="applicationListPanel"
+                    th:attr="data-keyword=${keyword},
+                            data-status=${currentStatus}">
+
+                <!-- List heading -->
+                <div class="flex-between list-heading"
+                    th:if="${totalCount > 0}">
 
                     <h2>応募一覧</h2>
 
@@ -81,7 +88,8 @@
                 <!-- Application search and filters -->
                 <form method="get"
                     class="application-filter-bar"
-                    th:action="@{/applications}">
+                    th:action="@{/applications}"
+                    th:if="${totalCount > 0}">
 
                     <div class="application-search">
 
@@ -138,49 +146,83 @@
 
                 </form>
 
+                <!-- Empty workspace -->
+                <div class="application-empty-state"
+                    th:if="${totalCount == 0}">
 
-                <!-- Empty state -->
-                <div class="empty-state"
-                    th:if="${#lists.isEmpty(applications)}">
+                    <div class="empty-state-icon">
 
-                    <div th:if="${totalCount == 0}">
+                        <svg viewBox="0 0 24 24"
+                            width="30"
+                            height="30"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.5"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true">
 
-                        <p>
-                            応募情報がまだ登録されていません。
-                        </p>
+                            <rect x="3" y="7"
+                                width="18" height="14" rx="2"/>
 
-                        <p class="muted text-small">
-                            「新規登録」から企業と応募情報を追加してください。
-                        </p>
+                            <path d="M8 7V5a2 2 0 0 1 2-2h4
+                                    a2 2 0 0 1 2 2v2"/>
 
-                    </div>
+                            <path d="M3 12h18"/>
 
-                    <div th:if="${totalCount > 0}">
-
-                        <p>
-                            該当する応募情報はありません。
-                        </p>
-
-                        <p class="muted text-small">
-                            検索条件を変更してください。
-                        </p>
-
-                        <a th:href="@{/applications}">
-                            絞り込みを解除する
-                        </a>
+                        </svg>
 
                     </div>
+
+                    <h2>応募情報を登録しましょう</h2>
+
+                    <p>
+                        気になる企業や応募先を登録して、
+                        就職活動を始めましょう。
+                    </p>
+
+                    <button type="button"
+                            class="btn btn-primary"
+                            id="openRegistrationDialog">
+                        ＋ 最初の応募先を登録
+                    </button>
 
                 </div>
 
+                <!-- No matching search results -->
+                <div class="application-empty-state"
+                    th:if="${totalCount > 0
+                        and #lists.isEmpty(applications)}">
+
+                    <div class="empty-state-icon">
+
+                        <svg viewBox="0 0 24 24"
+                            width="30"
+                            height="30"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.5"
+                            stroke-linecap="round"
+                            aria-hidden="true">
+
+                            <circle cx="10.5" cy="10.5" r="6.5"/>
+
+                            <path d="m16 16 5 5"/>
+
+                        </svg>
+
+                    </div>
+
+                    <h2>該当する応募情報がありません</h2>
 
                     <p>
-                        応募情報がまだ登録されていません。
+                        企業名や応募状況の条件を変更してください。
                     </p>
 
-                    <p class="muted text-small">
-                        「新規登録」から企業と応募情報を追加してください。
-                    </p>
+                    <a class="btn btn-secondary"
+                    th:href="@{/applications}">
+                        絞り込みを解除
+                    </a>
 
                 </div>
 
@@ -321,6 +363,31 @@
 <div th:replace="~{fragments/application-registration ::
     registrationDialog}">
 </div>
+
+<script>
+    (() => {
+
+        const panel =
+            document.getElementById("applicationListPanel");
+
+        // Remember the last applied list filters
+        try {
+
+            sessionStorage.setItem(
+                "jobmanager.applicationListFilters",
+                JSON.stringify({
+                    keyword: panel.dataset.keyword || "",
+                    status: panel.dataset.status || "all"
+                })
+            );
+
+        } catch (error) {
+
+            // Navigation remains available without storage
+        }
+
+    })();
+</script>
 
 </body>
 </html>

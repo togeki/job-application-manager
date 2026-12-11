@@ -2216,3 +2216,107 @@ a.calendar-day:hover {
         padding: 10px 12px;
     }
 }
+
+/* Application empty states */
+
+.application-empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    min-height: 300px;
+    padding: 48px 24px;
+    text-align: center;
+}
+
+.empty-state-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 64px;
+    margin-bottom: 6px;
+    border-radius: 50%;
+    background: #f1f5f9;
+    color: var(--muted);
+}
+
+.application-empty-state h2 {
+    color: var(--text);
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.application-empty-state p {
+    max-width: 360px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+.application-empty-state .btn {
+    margin-top: 8px;
+}
+
+/* Application detail navigation */
+
+.detail-navigation {
+    display: flex;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.detail-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface);
+    color: #334155;
+    font-size: 13px;
+    font-weight: 500;
+    transition:
+        color 0.15s,
+        background 0.15s,
+        border-color 0.15s;
+}
+
+.detail-back-link svg {
+    flex-shrink: 0;
+}
+
+.detail-back-link:hover {
+    border-color: #93c5fd;
+    background: #eff6ff;
+    color: var(--primary);
+}
+
+.detail-back-link:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+/* Responsive empty states and navigation */
+
+@media (max-width: 640px) {
+
+    .application-empty-state {
+        min-height: 260px;
+        padding: 32px 16px;
+    }
+
+    .application-empty-state h2 {
+        font-size: 16px;
+    }
+
+    .detail-navigation {
+        margin-bottom: 14px;
+    }
+
+    .detail-back-link {
+        min-height: 40px;
+    }
+}

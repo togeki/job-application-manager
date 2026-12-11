@@ -26,11 +26,33 @@
 
         <div class="page-container">
 
-            <!-- Breadcrumb -->
-            <div class="breadcrumb">
-                <a th:href="@{/applications}">応募管理</a>
-                <span>/</span>
-                <span>応募詳細</span>
+            <!-- Back navigation -->
+            <div class="detail-navigation">
+
+                <a class="detail-back-link"
+                id="applicationBackLink"
+                th:href="@{/applications}">
+
+                    <svg viewBox="0 0 24 24"
+                        width="18"
+                        height="18"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true">
+
+                        <path d="m12 19-7-7 7-7"/>
+
+                        <path d="M5 12h14"/>
+
+                    </svg>
+
+                    <span>応募一覧に戻る</span>
+
+                </a>
+
             </div>
 
             <!-- Flash messages -->
@@ -1084,6 +1106,44 @@
 <script th:src="@{/js/activity-order.js}"></script>
 
 <script>
+
+    // Restore the last application list filters
+    (() => {
+
+        const backLink =
+            document.getElementById("applicationBackLink");
+
+        try {
+
+            const filters = JSON.parse(
+                sessionStorage.getItem(
+                    "jobmanager.applicationListFilters") || "{}"
+            );
+
+            const url = new URL(backLink.href);
+
+            if (filters.keyword) {
+
+                url.searchParams.set(
+                    "keyword", filters.keyword);
+            }
+
+            if (filters.status &&
+                    filters.status !== "all") {
+
+                url.searchParams.set(
+                    "status", filters.status);
+            }
+
+            backLink.href = url.toString();
+
+        } catch (error) {
+
+            // Keep the default application list URL
+        }
+
+    })();
+
     const basicInfoDialog =
         document.getElementById("basicInfoDialog");
 
