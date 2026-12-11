@@ -1,635 +1,384 @@
-
 <!DOCTYPE html>
 <html lang="ja" xmlns:th="http://www.thymeleaf.org">
 <body>
-
 <div th:fragment="planningDialog">
-
-    <dialog id="planningDialog"
-            class="modal"
+    <dialog id="planningDialog" class="modal"
             aria-labelledby="planningDialogTitle"
             th:attr="data-open=${planningDialogOpen},
-                    data-stage-only=${planningStageOnly}">
-
-        <form method="post"
-            th:object="${planningForm}"
-            th:attr="data-create-action=@{/applications/{id}/selection-planning(
-                id=${jobApplication.id})}"
-            th:action="${planningEditStageId == null}
-                ? @{/applications/{id}/selection-planning(
-                    id=${jobApplication.id})}
-                : @{/applications/{id}/selection-planning/{stageId}(
-                    id=${jobApplication.id},
-                    stageId=${planningEditStageId})}">
-
-            <input type="hidden"
-                name="scheduleId"
-                th:value="${planningEditScheduleId}">
-
-            <input type="hidden"
-                name="beforeStageId"
-                th:value="${planningBeforeStageId}">
+                     data-stage-only=${planningStageOnly},
+                     data-editing=${planningEditStageId != null}">
+        <form method="post" th:object="${planningForm}"
+              th:attr="data-create-action=@{/applications/{id}/selection-planning(id=${jobApplication.id})}"
+              th:action="${planningEditStageId == null}
+                  ? @{/applications/{id}/selection-planning(id=${jobApplication.id})}
+                  : @{/applications/{id}/selection-planning/{stageId}(id=${jobApplication.id},stageId=${planningEditStageId})}">
+            <input type="hidden" name="scheduleId" th:value="${planningEditScheduleId}">
+            <input type="hidden" name="beforeStageId" th:value="${planningBeforeStageId}">
 
             <div class="modal-header">
-
                 <h2 id="planningDialogTitle"
-                    th:text="${planningEditStageId == null
-                        ? '選考ステップ追加'
-                        : '選考ステップ編集'}">
-                    選考ステップ追加
-                </h2>
-
-                <button type="button"
-                        class="modal-close"
-                        data-close-planning
-                        aria-label="閉じる">
-                    ×
-                </button>
-
+                    th:text="${planningEditStageId == null ? '選考・活動を追加' : '選考ステップ編集'}">選考・活動を追加</h2>
+                <button type="button" class="modal-close" data-close-planning aria-label="閉じる">×</button>
             </div>
 
             <div class="modal-body">
-
-                <!-- Validation errors -->
-                <div class="error"
-                    id="planningErrors"
-                    th:if="${#fields.hasAnyErrors()}">
-
-                    <p th:each="message : ${#fields.allErrors()}"
-                       th:text="${message}">
-                    </p>
-
+                <div class="error" id="planningErrors" th:if="${#fields.hasAnyErrors()}">
+                    <p th:each="message : ${#fields.allErrors()}" th:text="${message}"></p>
                 </div>
 
-                <!-- Stage name -->
+                <!-- Presentation presets, not stored business fields -->
+                <div id="planningQuickMode" class="planning-quick-mode" role="group" aria-label="入力内容">
+                    <button type="button" data-planning-mode="meeting" aria-pressed="true">面接・説明会</button>
+                    <button type="button" data-planning-mode="deadline" aria-pressed="false">提出・受検</button>
+                    <button type="button" data-planning-mode="other" aria-pressed="false">その他</button>
+                </div>
+
                 <div class="field">
-
-                    <label for="stageName">
-                        選考ステップ名
-                        <span class="required">*</span>
-                    </label>
-
-                    <input id="stageName"
-                           type="text"
-                           th:field="*{stageName}"
-                           maxlength="100"
-                           placeholder="例：一次面接"
-                           required>
-
+                    <label for="stageName">タイトル <span class="required">*</span></label>
+                    <input id="stageName" type="text" th:field="*{stageName}"
+                           maxlength="100" placeholder="例：一次面接" required>
+                    <div id="planningTitleSuggestions" class="planning-title-suggestions"></div>
                 </div>
 
-                <!-- Stage status -->
-                <div class="field">
-
-                    <label for="planningStatus">
-                        選考状況
-                    </label>
-
-                    <select id="planningStatus"
-                            th:field="*{status}"
-                            required>
-
-                        <option value="PENDING">未実施</option>
-                        <option value="IN_PROGRESS">進行中</option>
-                        <option value="WAITING_RESULT">結果待ち</option>
-                        <option value="PASSED">通過</option>
-                        <option value="FAILED">不合格</option>
-                        <option value="SKIPPED">省略</option>
-
-                    </select>
-
-                </div>
-
-                <p id="planningStageOnlyHint"
-                    class="form-hint"
-                    hidden>
-                        このステップには複数の日程があります。
-                        各日程は個別に編集できます。
+                <p id="planningStageOnlyHint" class="form-hint" hidden>
+                    このステップには複数の日程があります。各日程は個別に編集できます。
                 </p>
 
-                <div id="planningScheduleSection">
-
-                    <!-- Optional date and event type -->
-                    <div class="form-grid">
-
-                        <div class="field">
-
-                            <label for="planningEventDate">
-                                実施日（任意）
-                            </label>
-
-                            <input id="planningEventDate"
-                                type="date"
-                                th:field="*{eventDate}">
-
+                <!-- Schedule and deadline are independently optional -->
+                <div id="planningQuickSections" class="planning-quick-sections">
+                    <details id="planningScheduleSection" class="planning-deadline-section" open>
+                        <summary class="planning-deadline-summary">実施日時（任意）</summary>
+                        <div class="planning-section-body">
+                            <div class="form-grid">
+                                <div class="field">
+                                    <label for="planningEventDate">実施日</label>
+                                    <input id="planningEventDate" type="date" th:field="*{eventDate}">
+                                </div>
+                                <div class="field">
+                                    <label for="planningStartTime">開始時刻</label>
+                                    <input id="planningStartTime" type="time" step="60" th:field="*{startTime}">
+                                </div>
+                            </div>
+                            <p class="form-hint">実施日を入力すると日程が自動登録されます。時刻が未定の場合は空欄にしてください。</p>
+                            <div class="field">
+                                <label for="planningMeetingUrl">Web会議URL（任意）</label>
+                                <input id="planningMeetingUrl" type="url" th:field="*{meetingUrl}" maxlength="2048" placeholder="https://">
+                            </div>
+                            <details id="planningScheduleAdvanced" class="planning-extra-fields">
+                                <summary>終了時刻・場所・日程種別</summary>
+                                <div class="form-grid">
+                                    <div class="field">
+                                        <label for="planningEndTime">終了時刻</label>
+                                        <input id="planningEndTime" type="time" step="60" th:field="*{endTime}">
+                                    </div>
+                                    <div class="field">
+                                        <label for="planningEventType">日程種別</label>
+                                        <select id="planningEventType" th:field="*{eventType}">
+                                            <option value="AUTO">自動判定</option>
+                                            <option value="INTERVIEW">面接</option>
+                                            <option value="EXAM">試験</option>
+                                            <option value="BRIEFING">説明会</option>
+                                            <option value="OTHER">その他</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="field">
+                                    <label for="planningLocation">場所</label>
+                                    <input id="planningLocation" type="text" th:field="*{location}" maxlength="255" placeholder="オンライン / 本社">
+                                </div>
+                            </details>
+                            <p class="muted text-small">実施日が未定の場合、場所やURLはメモに記録してください。</p>
                         </div>
+                    </details>
 
-                        <div class="field">
-
-                            <label for="planningEventType">
-                                日程種別
-                            </label>
-
-                            <select id="planningEventType"
-                                    th:field="*{eventType}">
-
-                                <option value="AUTO">自動判定</option>
-                                <option value="INTERVIEW">面接</option>
-                                <option value="EXAM">試験</option>
-                                <option value="BRIEFING">説明会</option>
-                                <option value="OTHER">その他</option>
-
-                            </select>
-
-                        </div>
-
-                    </div>
-
-                    <!-- Optional start and end times -->
-                    <div class="form-grid">
-
-                        <div class="field">
-
-                            <label for="planningStartTime">
-                                開始時刻
-                            </label>
-
-                            <input id="planningStartTime"
-                                type="time"
-                                step="60"
-                                th:field="*{startTime}">
-
-                        </div>
-
-                        <div class="field">
-
-                            <label for="planningEndTime">
-                                終了時刻
-                            </label>
-
-                            <input id="planningEndTime"
-                                type="time"
-                                step="60"
-                                th:field="*{endTime}">
-
-                        </div>
-
-                    </div>
-
-                    <!-- Schedule information hint -->
-                    <p class="form-hint">
-                        実施日を入力すると、日程が自動登録されます。
-                        時刻が未定の場合は空欄にしてください。
-                    </p>
-
-                    <!-- Location and meeting URL -->
-                    <div class="form-section">
-
-                        <div class="field">
-
-                            <label for="planningLocation">
-                                場所
-                            </label>
-
-                            <input id="planningLocation"
-                                type="text"
-                                th:field="*{location}"
-                                maxlength="255"
-                                placeholder="オンライン / 本社">
-
-                        </div>
-
-                        <div class="field">
-
-                            <label for="planningMeetingUrl">
-                                Web会議URL
-                            </label>
-
-                            <input id="planningMeetingUrl"
-                                type="url"
-                                th:field="*{meetingUrl}"
-                                maxlength="2048"
-                                placeholder="https://">
-
-                        </div>
-
-                        <p class="muted text-small">
-                            実施日が未定の場合、場所やURLは備考に記録してください。
+                    <details id="planningDeadlineSection" class="planning-deadline-section">
+                        <summary class="planning-deadline-summary">提出・受検期限（任意）</summary>
+                        <p id="planningMultipleDeadlineHint" class="form-hint" hidden>
+                            複数の期限が登録されています。各タスクを個別に編集してください。
                         </p>
-
-                    </div>
-
+                        <div id="planningDeadlineFields">
+                            <input type="hidden" th:field="*{deadlineTodoId}">
+                            <div class="form-grid">
+                                <div class="field">
+                                    <label for="planningDeadlineDate">締切日</label>
+                                    <input id="planningDeadlineDate" type="date" th:field="*{deadlineDate}">
+                                </div>
+                                <div class="field">
+                                    <label for="planningDeadlineTime">締切時刻（任意）</label>
+                                    <input id="planningDeadlineTime" type="time" step="60" th:field="*{deadlineTime}">
+                                </div>
+                            </div>
+                            <details id="planningDeadlineName" class="planning-extra-fields">
+                                <summary>提出・受検内容を指定</summary>
+                                <div class="field">
+                                    <label for="planningDeadlineTitle">提出・受検内容</label>
+                                    <input id="planningDeadlineTitle" type="text" th:field="*{deadlineTitle}" maxlength="200" placeholder="例：履歴書提出">
+                                    <p class="muted text-small">空欄の場合はタイトルを使用します。</p>
+                                </div>
+                            </details>
+                            <p class="form-hint">締切日を入力すると関連タスクが自動登録されます。時刻を指定しない場合は当日終了までとなります。</p>
+                        </div>
+                    </details>
                 </div>
 
-                <!-- Optional deadline information -->
-                <details class="planning-deadline-section"
-                        id="planningDeadlineSection">
-
-                    <summary class="planning-deadline-summary">
-                        提出・受検期限（任意）
-                    </summary>
-
-                    <p id="planningMultipleDeadlineHint"
-                    class="form-hint"
-                    hidden>
-
-                        複数の期限が登録されています。
-                        各タスクを個別に編集してください。
-
-                    </p>
-
-                    <div id="planningDeadlineFields">
-
-                        <input type="hidden"
-                            th:field="*{deadlineTodoId}">
-
-                        <div class="field">
-
-                            <label for="planningDeadlineTitle">
-                                提出・受検内容
-                            </label>
-
-                            <input id="planningDeadlineTitle"
-                                type="text"
-                                th:field="*{deadlineTitle}"
-                                maxlength="200"
-                                placeholder="例：履歴書提出">
-
-                            <p class="muted text-small">
-                                空欄の場合は選考ステップ名を使用します。
-                            </p>
-
-                        </div>
-
-                        <div class="form-grid">
-
-                            <div class="field">
-
-                                <label for="planningDeadlineDate">
-                                    締切日
-                                </label>
-
-                                <input id="planningDeadlineDate"
-                                    type="date"
-                                    th:field="*{deadlineDate}">
-
-                            </div>
-
-                            <div class="field">
-
-                                <label for="planningDeadlineTime">
-                                    締切時刻
-                                </label>
-
-                                <input id="planningDeadlineTime"
-                                    type="time"
-                                    step="60"
-                                    th:field="*{deadlineTime}">
-
-                            </div>
-
-                        </div>
-
-                        <p class="form-hint">
-                            締切日を入力すると、関連タスクが自動登録されます。
-                            時刻を指定しない場合は当日終了までとなります。
-                        </p>
-
+                <details id="planningMemoSection" class="planning-extra-fields">
+                    <summary>メモ・受検URL（任意）</summary>
+                    <div class="field">
+                        <label for="stageRemarks">備考</label>
+                        <textarea id="stageRemarks" th:field="*{remarks}" maxlength="10000" rows="2" placeholder="受検URLや注意事項など"></textarea>
                     </div>
-
                 </details>
 
-                <!-- Result information and remarks -->
-                <div class="form-section">
-
+                <details id="planningAdvanced" class="planning-extra-fields">
+                    <summary>詳細設定</summary>
                     <div class="field">
-
-                        <label for="resultAt">
-                            結果確定日時（任意）
-                        </label>
-
-                        <input id="resultAt"
-                               type="datetime-local"
-                               step="60"
-                               th:field="*{resultAt}">
-
+                        <label for="planningStatus">選考状況</label>
+                        <select id="planningStatus" th:field="*{status}" required>
+                            <option value="PENDING">未実施</option>
+                            <option value="IN_PROGRESS">進行中</option>
+                            <option value="WAITING_RESULT">結果待ち</option>
+                            <option value="PASSED">通過</option>
+                            <option value="FAILED">不合格</option>
+                            <option value="SKIPPED">省略</option>
+                        </select>
                     </div>
-
                     <div class="field">
-
-                        <label for="stageRemarks">
-                            備考
-                        </label>
-
-                        <textarea id="stageRemarks"
-                                  th:field="*{remarks}"
-                                  maxlength="10000"
-                                  placeholder="選考内容や注意事項">
-                        </textarea>
-
+                        <label for="resultAt">結果確定日時（任意）</label>
+                        <input id="resultAt" type="datetime-local" step="60" th:field="*{resultAt}">
                     </div>
+                </details>
 
-                </div>
-
+                <button type="button" class="planning-standalone-link" id="planningOpenStandalone">
+                    選考ステップに紐づけない日程を追加 →
+                </button>
             </div>
 
             <div class="modal-footer">
-
-                <button type="button"
-                        class="btn btn-secondary"
-                        data-close-planning>
-                    キャンセル
-                </button>
-
-                <button type="submit"
-                        class="btn btn-primary"
-                        id="planningSubmitButton"
-                        th:text="${planningEditStageId == null
-                            ? '登録する'
-                            : '変更を保存'}">
-                    登録する
-                </button>
-
+                <button type="button" class="btn btn-secondary" data-close-planning>キャンセル</button>
+                <button type="submit" class="btn btn-primary" id="planningSubmitButton"
+                        th:text="${planningEditStageId == null ? '登録する' : '変更を保存'}">登録する</button>
             </div>
-
         </form>
-
     </dialog>
 
-    
     <script>
         (() => {
+            const dialog = document.getElementById("planningDialog");
+            const form = dialog.querySelector("form");
+            const openButton = document.getElementById("openPlanningDialog");
+            const standaloneButton = document.getElementById("openScheduleDialog");
+            const standaloneLink = document.getElementById("planningOpenStandalone");
+            const title = document.getElementById("planningDialogTitle");
+            const submitButton = document.getElementById("planningSubmitButton");
+            const quickMode = document.getElementById("planningQuickMode");
+            const suggestions = document.getElementById("planningTitleSuggestions");
+            const quickSections = document.getElementById("planningQuickSections");
+            const scheduleSection = document.getElementById("planningScheduleSection");
+            const scheduleAdvanced = document.getElementById("planningScheduleAdvanced");
+            const stageOnlyHint = document.getElementById("planningStageOnlyHint");
+            const deadlineSection = document.getElementById("planningDeadlineSection");
+            const deadlineFields = document.getElementById("planningDeadlineFields");
+            const deadlineName = document.getElementById("planningDeadlineName");
+            const multipleDeadlineHint = document.getElementById("planningMultipleDeadlineHint");
+            const memoSection = document.getElementById("planningMemoSection");
+            const advanced = document.getElementById("planningAdvanced");
+            const presets = {
+                meeting: ["会社説明会", "一次面接", "二次面接", "最終面接"],
+                deadline: ["SPI", "適性検査", "ES提出", "履歴書提出"],
+                other: ["書類選考", "内定", "その他"]
+            };
 
-            const dialog =
-                document.getElementById("planningDialog");
-
-            const form =
-                dialog.querySelector("form");
-
-            const openButton =
-                document.getElementById("openPlanningDialog");
-
-            const title =
-                document.getElementById("planningDialogTitle");
-
-            const submitButton =
-                document.getElementById("planningSubmitButton");
-
-            const scheduleSection =
-                document.getElementById("planningScheduleSection");
-
-            const stageOnlyHint =
-                document.getElementById("planningStageOnlyHint");
-
-            const deadlineSection =
-                document.getElementById("planningDeadlineSection");
-
-            const deadlineFields =
-                document.getElementById("planningDeadlineFields");
-
-            const multipleDeadlineHint =
-                document.getElementById("planningMultipleDeadlineHint");
-
-            // Set a form field value
             function setField(name, value) {
-
                 const field = form.elements.namedItem(name);
-
-                if (field) {
-                    field.value = value ?? "";
-                }
+                if (field) field.value = value ?? "";
             }
 
-            // Clear all form values
-            function clearFields() {
-
-                setField("scheduleId", "");
-                setField("beforeStageId", "");
-                setField("stageName", "");
-                setField("status", "PENDING");
-                setField("resultAt", "");
-                setField("remarks", "");
-
-                setField("eventType", "AUTO");
-                setField("eventDate", "");
-                setField("startTime", "");
-                setField("endTime", "");
-                setField("meetingUrl", "");
-                setField("location", "");
-
-                // Reset deadline information
-                setField("deadlineTodoId", "");
-                setField("deadlineTitle", "");
-                setField("deadlineDate", "");
-                setField("deadlineTime", "");
-
-                deadlineSection.open = false;
-
-                deadlineFields.hidden = false;
-
-                multipleDeadlineHint.hidden = true;
+            function valueOf(name) {
+                return form.elements.namedItem(name)?.value || "";
             }
 
-            // Hide errors from a previous submission
-            function hideErrors() {
-
-                const errors =
-                    document.getElementById("planningErrors");
-
-                if (errors) {
-                    errors.hidden = true;
-                }
+            function anyValue(names) {
+                return names.some(name => valueOf(name).trim() !== "");
             }
 
-            // Control the visibility of schedule fields
+            function hasScheduleValues() {
+                return anyValue(["scheduleId", "eventDate", "startTime", "endTime", "meetingUrl", "location"])
+                    || (valueOf("eventType") !== "" && valueOf("eventType") !== "AUTO");
+            }
+
+            function hasDeadlineValues() {
+                return anyValue(["deadlineTodoId", "deadlineTitle", "deadlineDate", "deadlineTime"]);
+            }
+
             function setScheduleVisibility(stageOnly) {
-
                 scheduleSection.hidden = stageOnly;
-
                 stageOnlyHint.hidden = !stageOnly;
-
-                scheduleSection
-                    .querySelectorAll("input, select, textarea")
-                    .forEach(field => {
-
-                        field.disabled = stageOnly;
-
-                    });
+                scheduleSection.querySelectorAll("input, select, textarea")
+                    .forEach(field => { field.disabled = stageOnly; });
             }
 
-            // Load the existing deadline for the selected stage
+            function setMultipleDeadlines(multiple) {
+                deadlineFields.hidden = multiple;
+                multipleDeadlineHint.hidden = !multiple;
+                deadlineFields.querySelectorAll("input, select, textarea")
+                    .forEach(field => { field.disabled = multiple; });
+            }
+
+            function clearFields() {
+                setScheduleVisibility(false);
+                setMultipleDeadlines(false);
+                ["scheduleId", "beforeStageId", "stageName", "resultAt", "remarks",
+                 "eventDate", "startTime", "endTime", "meetingUrl", "location",
+                 "deadlineTodoId", "deadlineTitle", "deadlineDate", "deadlineTime"]
+                    .forEach(name => setField(name, ""));
+                setField("status", "PENDING");
+                setField("eventType", "AUTO");
+                scheduleAdvanced.open = false;
+                deadlineName.open = false;
+                memoSection.open = false;
+                advanced.open = false;
+                const errors = document.getElementById("planningErrors");
+                if (errors) errors.hidden = true;
+            }
+
+            // Change only presentation; never discard entered values
+            function applyPreset(mode) {
+                quickMode.querySelectorAll("[data-planning-mode]").forEach(button => {
+                    button.setAttribute("aria-pressed", String(button.dataset.planningMode === mode));
+                });
+                quickSections.classList.toggle("is-deadline-first", mode === "deadline");
+                scheduleSection.open = mode === "meeting" || hasScheduleValues();
+                deadlineSection.open = mode === "deadline" || hasDeadlineValues();
+                deadlineName.open = mode !== "deadline" || anyValue(["deadlineTitle"]);
+                suggestions.replaceChildren();
+                presets[mode].forEach(name => {
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.textContent = name;
+                    button.addEventListener("click", () => setField("stageName", name));
+                    suggestions.appendChild(button);
+                });
+                form.elements.namedItem("stageName").placeholder = "例：" + presets[mode][0];
+            }
+
+            function setEditMode(editing) {
+                quickMode.hidden = editing;
+                suggestions.hidden = editing;
+                standaloneLink.hidden = editing || !standaloneButton;
+                title.textContent = editing ? "選考ステップ編集" : "選考・活動を追加";
+                submitButton.textContent = editing ? "変更を保存" : "登録する";
+                quickSections.classList.remove("is-deadline-first");
+            }
+
             function loadStageDeadline(stageCard) {
-
-                const openDeadlines = [
-                    ...stageCard.querySelectorAll(
-                        "[data-planning-deadline]")
-                ].filter(element =>
-                    element.dataset.completed === "false"
-                );
-
-                // A single deadline can be edited directly
+                const openDeadlines = [...stageCard.querySelectorAll("[data-planning-deadline]")]
+                    .filter(element => element.dataset.completed === "false");
                 if (openDeadlines.length === 1) {
-
                     const data = openDeadlines[0].dataset;
-
                     setField("deadlineTodoId", data.todoId);
-
                     setField("deadlineTitle", data.title);
-
                     setField("deadlineDate", data.dueDate);
-
                     setField("deadlineTime", data.dueTime);
-
-                    deadlineSection.open = true;
-
                 } else if (openDeadlines.length > 1) {
-
-                    // Avoid guessing which deadline should be updated
-                    deadlineSection.open = true;
-
-                    deadlineFields.hidden = true;
-
-                    multipleDeadlineHint.hidden = false;
+                    setMultipleDeadlines(true);
                 }
             }
 
-            // Open the dialog in create mode
-            openButton.addEventListener("click", () => {
+            function revealEditValues() {
+                scheduleSection.open = !scheduleSection.hidden && hasScheduleValues();
+                scheduleAdvanced.open = anyValue(["endTime", "location"])
+                    || (valueOf("eventType") !== "" && valueOf("eventType") !== "AUTO");
+                deadlineSection.open = hasDeadlineValues() || !multipleDeadlineHint.hidden;
+                deadlineName.open = true;
+                memoSection.open = anyValue(["remarks"]);
+                advanced.open = true;
+            }
 
-                clearFields();
-                hideErrors();
-
-                form.action = form.dataset.createAction;
-
-                title.textContent = "選考ステップ追加";
-
-                submitButton.textContent = "登録する";
-
-                setScheduleVisibility(false);
-
-                dialog.showModal();
-
+            quickMode.querySelectorAll("[data-planning-mode]").forEach(button => {
+                button.addEventListener("click", () => applyPreset(button.dataset.planningMode));
             });
 
-            // Open the dialog in edit mode
-            document
-                .querySelectorAll("[data-edit-stage]")
-                .forEach(button => {
+            // Also used by activity-order.js for insertion between stages
+            openButton.addEventListener("click", () => {
+                clearFields();
+                setEditMode(false);
+                form.action = form.dataset.createAction;
+                applyPreset("meeting");
+                dialog.showModal();
+            });
 
-                    button.addEventListener("click", () => {
+            document.querySelectorAll("[data-edit-stage]").forEach(button => {
+                button.addEventListener("click", () => {
+                    const stageCard = button.closest("[data-stage-card]");
+                    const schedules = [...stageCard.querySelectorAll("[data-planning-schedule]")];
+                    let selectedSchedule = null;
+                    if (button.hasAttribute("data-edit-schedule")) {
+                        selectedSchedule = button.closest("[data-planning-schedule]");
+                    } else if (schedules.length === 1) {
+                        selectedSchedule = schedules[0];
+                    }
 
-                        const stageCard =
-                            button.closest("[data-stage-card]");
+                    clearFields();
+                    setEditMode(true);
+                    setField("stageName", stageCard.dataset.stageName);
+                    setField("status", stageCard.dataset.status);
+                    setField("resultAt", stageCard.dataset.resultAt);
+                    setField("remarks", stageCard.dataset.remarks);
 
-                        const schedules = [
-                            ...stageCard.querySelectorAll(
-                                "[data-planning-schedule]")
-                        ];
+                    if (selectedSchedule) {
+                        const data = selectedSchedule.dataset;
+                        ["scheduleId", "eventType", "eventDate", "startTime", "endTime", "meetingUrl", "location"]
+                            .forEach(name => setField(name, data[name]));
+                    }
 
-                        let selectedSchedule = null;
-
-                        // A specific schedule was selected
-                        if (button.hasAttribute(
-                                "data-edit-schedule")) {
-
-                            selectedSchedule = button.closest(
-                                "[data-planning-schedule]");
-
-                        // Automatically select a single schedule
-                        } else if (schedules.length === 1) {
-
-                            selectedSchedule = schedules[0];
-
-                        }
-
-                        clearFields();
-                        hideErrors();
-
-                        // Fill selection stage information
-                        setField(
-                            "stageName",
-                            stageCard.dataset.stageName);
-
-                        setField(
-                            "status",
-                            stageCard.dataset.status);
-
-                        setField(
-                            "resultAt",
-                            stageCard.dataset.resultAt);
-
-                        setField(
-                            "remarks",
-                            stageCard.dataset.remarks);
-
-                        // Fill the selected schedule information
-                        if (selectedSchedule) {
-
-                            const data = selectedSchedule.dataset;
-
-                            setField("scheduleId", data.scheduleId);
-                            setField("eventType", data.eventType);
-                            setField("eventDate", data.eventDate);
-                            setField("startTime", data.startTime);
-                            setField("endTime", data.endTime);
-                            setField("meetingUrl", data.meetingUrl);
-                            setField("location", data.location);
-
-                        }
-
-                        // Restore the linked deadline information
-                        loadStageDeadline(stageCard);
-
-                        // Hide schedule fields when editing only a stage
-                        const stageOnly =
-                            schedules.length > 1 &&
-                            selectedSchedule === null;
-
-                        setScheduleVisibility(stageOnly);
-
-                        form.action =
-                            stageCard.dataset.editAction;
-
-                        title.textContent =
-                            "選考ステップ編集";
-
-                        submitButton.textContent =
-                            "変更を保存";
-
-                        dialog.showModal();
-
-                    });
-
+                    loadStageDeadline(stageCard);
+                    setScheduleVisibility(schedules.length > 1 && selectedSchedule === null);
+                    revealEditValues();
+                    form.action = stageCard.dataset.editAction;
+                    dialog.showModal();
                 });
+            });
 
-            // Close without saving
-            dialog
-                .querySelectorAll("[data-close-planning]")
-                .forEach(button => {
+            // Keep the existing standalone schedule dialog and routes
+            standaloneLink.addEventListener("click", () => {
+                if (!standaloneButton) return;
+                const hasInput = anyValue(["stageName", "remarks", "resultAt"])
+                    || hasScheduleValues() || hasDeadlineValues()
+                    || valueOf("status") !== "PENDING";
+                if (hasInput && !window.confirm("入力中の選考情報を破棄して、日程追加を開きますか？")) return;
+                dialog.close();
+                standaloneButton.click();
+            });
 
-                    button.addEventListener("click", () => {
+            dialog.querySelectorAll("[data-close-planning]").forEach(button => {
+                button.addEventListener("click", () => dialog.close());
+            });
 
-                        dialog.close();
+            // Reveal collapsed fields before native validation focuses them
+            form.addEventListener("invalid", event => {
+                for (let parent = event.target.parentElement; parent && parent !== form; parent = parent.parentElement) {
+                    if (parent.tagName === "DETAILS") parent.open = true;
+                }
+            }, true);
 
-                    });
-
-                });
-
-            // Restore the dialog after server-side validation errors
+            // Keep the server-rendered input and insertion position after errors
             if (dialog.dataset.open === "true") {
-
-                setScheduleVisibility(
-                    dialog.dataset.stageOnly === "true");
-
+                const editing = dialog.dataset.editing === "true";
+                setEditMode(editing);
+                setScheduleVisibility(dialog.dataset.stageOnly === "true");
+                if (!editing) {
+                    applyPreset(hasDeadlineValues() && !hasScheduleValues() ? "deadline" : "meeting");
+                }
+                scheduleSection.open = !scheduleSection.hidden;
+                scheduleAdvanced.open = true;
                 deadlineSection.open = true;
-
+                deadlineName.open = true;
+                memoSection.open = true;
+                advanced.open = true;
                 dialog.showModal();
             }
-
         })();
     </script>
-
 </div>
-
 </body>
 </html>
