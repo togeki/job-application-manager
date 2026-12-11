@@ -468,7 +468,7 @@
                             th:each="stage : ${stages}"
                             th:with="linkedSchedules=${schedulesByStage.get(stage.id)},
                                     multiple=${#lists.size(linkedSchedules) > 1},
-                                    linkedDeadlines=${deadlinesByStage.get(stage.id)}"
+                                    linkedTasks=${tasksByStage.get(stage.id)}"
                             th:attr="data-stage-card='true',
                                     data-status=${stage.status},
                                     data-stage-id=${stage.id},
@@ -570,7 +570,7 @@
                             th:if="${stage.resultAt != null
                                 or stage.remarks != null
                                 or !#lists.isEmpty(linkedSchedules)
-                                or !#lists.isEmpty(linkedDeadlines)}">
+                                or !#lists.isEmpty(linkedTasks)}">
 
                             <!-- Linked schedules -->
                             <div class="linked-schedule"
@@ -749,50 +749,68 @@
 
                             </div>
 
-                            <!-- Linked deadline tasks -->
+                            <!-- Linked stage tasks -->
                             <div class="stage-deadlines"
-                                th:unless="${#lists.isEmpty(linkedDeadlines)}">
+                                th:unless="${#lists.isEmpty(linkedTasks)}">
 
-                                <div class="stage-deadline"
-                                    th:each="deadline : ${linkedDeadlines}"
-                                    th:classappend="${deadline.completed
+                                <div class="stage-deadline todo-item"
+                                    th:each="todo : ${linkedTasks}"
+                                    th:classappend="${todo.completed
                                         ? 'is-completed' : ''}">
 
-                                    <!-- Deadline icon -->
-                                    <svg viewBox="0 0 24 24"
-                                        width="16"
-                                        height="16"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        stroke-width="1.7"
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                        aria-hidden="true">
+                                    <!-- Complete the task directly -->
+                                    <form method="post"
+                                        class="todo-completion-form"
+                                        th:action="@{/applications/{appId}/todos/{todoId}/completion(
+                                            appId=${jobApplication.id},
+                                            todoId=${todo.id})}">
 
-                                        <circle cx="12" cy="12" r="9"/>
+                                        <input type="hidden"
+                                            name="completed"
+                                            th:value="${!todo.completed}">
 
-                                        <path d="M12 7v5l3 2"/>
+                                        <button type="submit"
+                                                class="todo-check"
+                                                th:attr="aria-pressed=${todo.completed},
+                                                        aria-label=${todo.completed
+                                                            ? '未完了に戻す'
+                                                            : '完了にする'}">
 
-                                    </svg>
+                                            <svg th:if="${todo.completed}"
+                                                viewBox="0 0 24 24"
+                                                width="17"
+                                                height="17"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                stroke-width="2.5"
+                                                stroke-linecap="round"
+                                                stroke-linejoin="round"
+                                                aria-hidden="true">
 
-                                    <!-- Deadline information -->
+                                                <path d="m5 12 4 4L19 6"/>
+
+                                            </svg>
+
+                                        </button>
+
+                                    </form>
+
+                                    <!-- Task summary -->
                                     <div class="stage-deadline-content">
 
                                         <span class="stage-deadline-title"
-                                            th:text="${deadline.title}">
+                                            th:text="${todo.title}">
                                             履歴書提出
                                         </span>
 
-                                        <span class="stage-deadline-date">
+                                        <span class="stage-deadline-date"
+                                            th:if="${todo.dueAt != null}">
 
-                                            <span th:if="${deadline.dueDateOnly}"
-                                                th:text="${#temporals.format(
-                                                    deadline.dueAt, 'yyyy/MM/dd')}">
-                                            </span>
-
-                                            <span th:unless="${deadline.dueDateOnly}"
-                                                th:text="${#temporals.format(
-                                                    deadline.dueAt, 'yyyy/MM/dd HH:mm')}">
+                                            <span th:text="${#temporals.format(
+                                                todo.dueAt,
+                                                todo.dueDateOnly
+                                                    ? 'yyyy/MM/dd'
+                                                    : 'yyyy/MM/dd HH:mm')}">
                                             </span>
 
                                             締切
@@ -802,29 +820,34 @@
                                     </div>
 
                                     <span class="muted text-small"
-                                        th:if="${deadline.completed}">
+                                        th:if="${todo.completed}">
+
                                         完了済み
+
                                     </span>
 
                                     <!-- Reuse the existing task editor -->
                                     <button type="button"
                                             class="activity-edit"
                                             data-edit-todo
-                                            data-planning-deadline
-                                            th:attr="data-todo-id=${deadline.id},
-                                                    data-completed=${deadline.completed
+                                            th:attr="data-planning-deadline=${todo.dueAt != null
+                                                        ? 'true' : null},
+                                                    data-todo-id=${todo.id},
+                                                    data-completed=${todo.completed
                                                         ? 'true' : 'false'},
-                                                    data-title=${deadline.title},
-                                                    data-description=${deadline.description},
+                                                    data-title=${todo.title},
+                                                    data-description=${todo.description},
                                                     data-stage-id=${stage.id},
-                                                    data-due-date=${#temporals.format(
-                                                        deadline.dueAt, 'yyyy-MM-dd')},
-                                                    data-due-time=${deadline.dueDateOnly
-                                                        ? '' : #temporals.format(
-                                                            deadline.dueAt, 'HH:mm')},
+                                                    data-due-date=${todo.dueAt != null
+                                                        ? #temporals.format(
+                                                            todo.dueAt, 'yyyy-MM-dd') : ''},
+                                                    data-due-time=${todo.dueAt != null
+                                                        and !todo.dueDateOnly
+                                                        ? #temporals.format(
+                                                            todo.dueAt, 'HH:mm') : ''},
                                                     data-edit-action=@{/applications/{appId}/todos/{todoId}(
                                                         appId=${jobApplication.id},
-                                                        todoId=${deadline.id})}">
+                                                        todoId=${todo.id})}">
 
                                         編集
 
@@ -833,7 +856,7 @@
                                 </div>
 
                             </div>
-
+                            
                             <!-- Result date -->
                             <div class="activity-line muted"
                                 th:if="${stage.resultAt != null}">
@@ -1081,9 +1104,19 @@
 
             </section>
 
-            <!-- Task panel -->
-            <section th:replace="~{fragments/todo :: todoPanel}">
-            </section>
+            <!-- Global task workspace link -->
+            <div class="flex-between">
+
+                <span class="muted text-small">
+                    タスクの追加・削除はタスクページから行えます。
+                </span>
+
+                <a class="text-small"
+                th:href="@{/tasks}">
+                    すべてのタスクを見る →
+                </a>
+
+            </div>
 
         </div>
 

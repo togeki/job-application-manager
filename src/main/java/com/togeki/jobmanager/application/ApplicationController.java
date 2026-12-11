@@ -351,35 +351,33 @@ public class ApplicationController {
         }
 
         // Load tasks belonging to this application
-        List<Todo> todos = todoService.findByApplicationId(id);
+        List<Todo> todos =
+                todoService.findByApplicationId(id);
 
-        model.addAttribute("todos", todos);
-
-        // Group deadline tasks by selection stage
-        Map<Long, List<Todo>> deadlinesByStage =
+        // Group tasks by selection stage
+        Map<Long, List<Todo>> tasksByStage =
                 new LinkedHashMap<>();
 
         for (SelectionStage stage : stages) {
 
-        deadlinesByStage.put(
-                stage.getId(), new ArrayList<>());
+            tasksByStage.put(
+                    stage.getId(), new ArrayList<>());
         }
 
         for (Todo todo : todos) {
 
-        if (todo.getSelectionStage() != null
-                && todo.getDueAt() != null) {
+            if (todo.getSelectionStage() != null) {
 
-                deadlinesByStage
+                tasksByStage
                         .computeIfAbsent(
                                 todo.getSelectionStage().getId(),
                                 key -> new ArrayList<>())
                         .add(todo);
-        }
+            }
         }
 
         model.addAttribute(
-                "deadlinesByStage", deadlinesByStage);
+                "tasksByStage", tasksByStage);
 
         // Initialize the task dialog form
         if (!model.containsAttribute("todoForm")) {

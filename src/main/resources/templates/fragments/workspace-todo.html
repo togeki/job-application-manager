@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<div th:fragment="workspaceTodoDialog">
+
+    <dialog id="workspaceTodoDialog"
+            class="modal"
+            aria-labelledby="workspaceTodoTitle"
+            th:attr="data-open=${workspaceTodoDialogOpen}">
+
+        <form method="post"
+              th:action="@{/tasks/save}"
+              th:object="${workspaceTodoForm}">
+
+            <input type="hidden"
+                   th:field="*{todoId}">
+
+            <input type="hidden"
+                   name="filter"
+                   th:value="${filter}">
+
+            <!-- Dialog header -->
+            <div class="modal-header">
+
+                <h2 id="workspaceTodoTitle"
+                    th:text="*{todoId == null}
+                        ? 'タスク追加' : 'タスク編集'">
+                    タスク追加
+                </h2>
+
+                <button type="button"
+                        class="modal-close"
+                        data-close-workspace-todo
+                        aria-label="閉じる">
+                    ×
+                </button>
+
+            </div>
+
+            <!-- Dialog body -->
+            <div class="modal-body">
+
+                <!-- Validation errors -->
+                <div class="error"
+                     id="workspaceTodoErrors"
+                     th:if="${#fields.hasAnyErrors()}">
+
+                    <p th:each="message : ${#fields.allErrors()}"
+                       th:text="${message}">
+                    </p>
+
+                </div>
+
+                <!-- Task title -->
+                <div class="field">
+
+                    <label for="workspaceTaskName">
+                        タスク名
+                        <span class="required">*</span>
+                    </label>
+
+                    <input id="workspaceTaskName"
+                           type="text"
+                           th:field="*{title}"
+                           maxlength="200"
+                           placeholder="例：面接対策"
+                           required>
+
+                </div>
+
+                <!-- Application selection -->
+                <div class="field">
+
+                    <label for="workspaceApplication">
+                        応募先
+                        <span class="required">*</span>
+                    </label>
+
+                    <select id="workspaceApplication"
+                            th:field="*{applicationId}"
+                            required>
+
+                        <option value="">
+                            応募先を選択
+                        </option>
+
+                        <option th:each="app : ${workspaceApplications}"
+                                th:value="${app.id}"
+                                th:text="${app.company.name
+                                    + ' / ' + app.positionName}">
+                        </option>
+
+                    </select>
+
+                    <p class="form-hint"
+                       id="workspaceApplicationHint"
+                       hidden>
+                        登録済みタスクの応募先は変更できません。
+                    </p>
+
+                </div>
+
+                <!-- Optional deadline -->
+                <div class="form-grid">
+
+                    <div class="field">
+
+                        <label for="workspaceDueDate">
+                            締切日（任意）
+                        </label>
+
+                        <input id="workspaceDueDate"
+                               type="date"
+                               th:field="*{dueDate}">
+
+                    </div>
+
+                    <div class="field">
+
+                        <label for="workspaceDueTime">
+                            締切時刻
+                        </label>
+
+                        <input id="workspaceDueTime"
+                               type="time"
+                               step="60"
+                               th:field="*{dueTime}">
+
+                    </div>
+
+                </div>
+
+                <p class="form-hint">
+                    時刻を指定しない場合は当日終了までとなります。
+                </p>
+
+                <!-- Optional advanced fields -->
+                <details class="planning-deadline-section"
+                         id="workspaceTodoAdvanced">
+
+                    <summary class="planning-deadline-summary">
+                        詳細設定
+                    </summary>
+
+                    <div style="padding: 14px">
+
+                        <div class="field">
+
+                            <label for="workspaceStage">
+                                関連する選考ステップ
+                            </label>
+
+                            <select id="workspaceStage"
+                                    th:field="*{selectionStageId}">
+
+                                <option value="">
+                                    関連なし
+                                </option>
+
+                                <option th:each="stage : ${workspaceStages}"
+                                        th:value="${stage.id}"
+                                        th:text="${stage.stageName}"
+                                        th:attr="data-application-id=${stage.application.id}">
+                                </option>
+
+                            </select>
+
+                        </div>
+
+                        <div class="field">
+
+                            <label for="workspaceDescription">
+                                詳細・備考
+                            </label>
+
+                            <textarea id="workspaceDescription"
+                                      th:field="*{description}"
+                                      maxlength="10000"
+                                      placeholder="準備するもの、注意事項など">
+                            </textarea>
+
+                        </div>
+
+                    </div>
+
+                </details>
+
+            </div>
+
+            <!-- Dialog footer -->
+            <div class="modal-footer">
+
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-close-workspace-todo>
+                    キャンセル
+                </button>
+
+                <button type="submit"
+                        class="btn btn-primary"
+                        id="workspaceTodoSubmit"
+                        th:text="*{todoId == null}
+                            ? '登録する' : '変更を保存'">
+                    登録する
+                </button>
+
+            </div>
+
+        </form>
+
+    </dialog>
+
+    <script>
+        (() => {
+
+            const dialog =
+                document.getElementById("workspaceTodoDialog");
+
+            const form =
+                dialog.querySelector("form");
+
+            const openButton =
+                document.getElementById("openWorkspaceTodo");
+
+            const title =
+                document.getElementById("workspaceTodoTitle");
+
+            const submitButton =
+                document.getElementById("workspaceTodoSubmit");
+
+            const applicationSelect =
+                document.getElementById("workspaceApplication");
+
+            const applicationHint =
+                document.getElementById("workspaceApplicationHint");
+
+            const stageSelect =
+                document.getElementById("workspaceStage");
+
+            const advanced =
+                document.getElementById("workspaceTodoAdvanced");
+
+            // Preserve available stage options
+            const stageOptions =
+                [...stageSelect.options].map(option =>
+                    option.cloneNode(true));
+
+            // Set a form field value
+            function setField(name, value) {
+
+                const field =
+                    form.elements.namedItem(name);
+
+                if (field) {
+
+                    field.value = value ?? "";
+                }
+            }
+
+            // Show only stages of the selected application
+            function updateStageOptions(selectedStageId = "") {
+
+                const applicationId =
+                    applicationSelect.value;
+
+                stageSelect.replaceChildren();
+
+                stageOptions.forEach(option => {
+
+                    if (option.value === "" ||
+                        option.dataset.applicationId === applicationId) {
+
+                        stageSelect.appendChild(
+                            option.cloneNode(true));
+                    }
+
+                });
+
+                stageSelect.value =
+                    String(selectedStageId ?? "");
+
+                if (stageSelect.selectedIndex === -1) {
+
+                    stageSelect.value = "";
+                }
+            }
+
+            // Prevent changing the application in edit mode
+            function setApplicationLocked(locked) {
+
+                const selectedId =
+                    applicationSelect.value;
+
+                [...applicationSelect.options]
+                    .forEach(option => {
+
+                        option.disabled =
+                            locked &&
+                            option.value !== selectedId;
+                    });
+
+                applicationHint.hidden = !locked;
+            }
+
+            // Clear previous inputs and validation errors
+            function clearFields() {
+
+                setApplicationLocked(false);
+
+                [
+                    "todoId",
+                    "title",
+                    "applicationId",
+                    "description",
+                    "selectionStageId",
+                    "dueDate",
+                    "dueTime"
+                ].forEach(name => setField(name, ""));
+
+                updateStageOptions();
+
+                advanced.open = false;
+
+                const errors =
+                    document.getElementById("workspaceTodoErrors");
+
+                if (errors) {
+
+                    errors.hidden = true;
+                }
+            }
+
+            // Update stages when the application changes
+            applicationSelect.addEventListener("change", () => {
+
+                updateStageOptions();
+            });
+
+            // Open a new task form
+            openButton.addEventListener("click", () => {
+
+                clearFields();
+
+                title.textContent = "タスク追加";
+
+                submitButton.textContent = "登録する";
+
+                dialog.showModal();
+            });
+
+            // Open an existing task
+            document
+                .querySelectorAll("[data-edit-workspace-todo]")
+                .forEach(button => {
+
+                    button.addEventListener("click", () => {
+
+                        const data = button.dataset;
+
+                        clearFields();
+
+                        title.textContent = "タスク編集";
+
+                        submitButton.textContent = "変更を保存";
+
+                        setField("todoId", data.todoId);
+
+                        setField("applicationId", data.applicationId);
+
+                        setField("title", data.title);
+
+                        setField("dueDate", data.dueDate);
+
+                        setField("dueTime", data.dueTime);
+
+                        setField("description", data.description);
+
+                        updateStageOptions(data.stageId);
+
+                        setApplicationLocked(true);
+
+                        advanced.open =
+                            Boolean(data.stageId || data.description);
+
+                        const menu = button.closest("details");
+
+                        if (menu) {
+
+                            menu.removeAttribute("open");
+                        }
+
+                        dialog.showModal();
+                    });
+                });
+
+            // Close without saving
+            dialog
+                .querySelectorAll("[data-close-workspace-todo]")
+                .forEach(button => {
+
+                    button.addEventListener("click", () => {
+
+                        dialog.close();
+                    });
+                });
+
+            // Preserve the selected stage after rendering
+            const selectedStageId = stageSelect.value;
+
+            updateStageOptions(selectedStageId);
+
+            // Restore submitted data after validation errors
+            if (dialog.dataset.open === "true") {
+
+                const editing =
+                    Boolean(form.elements.namedItem("todoId").value);
+
+                setApplicationLocked(editing);
+
+                advanced.open = true;
+
+                dialog.showModal();
+            }
+
+        })();
+    </script>
+
+</div>
+
+</body>
+</html>

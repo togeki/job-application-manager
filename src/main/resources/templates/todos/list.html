@@ -31,11 +31,29 @@
             <!-- Page header -->
             <header class="page-header">
 
-                <h1>タスク</h1>
+                <div class="flex-between">
 
-                <p class="muted">
-                    すべての応募先の提出期限とタスクを管理します。
-                </p>
+                    <div>
+
+                        <h1>タスク</h1>
+
+                        <p class="muted">
+                            提出期限と選考の準備をまとめて管理します。
+                        </p>
+
+                    </div>
+
+                    <button type="button"
+                            class="btn btn-primary"
+                            id="openWorkspaceTodo"
+                            th:disabled="${#lists.isEmpty(
+                                workspaceApplications)}">
+
+                        ＋ タスク追加
+
+                    </button>
+
+                </div>
 
             </header>
 
@@ -107,14 +125,31 @@
 
                 <!-- Empty state -->
                 <div class="empty-state"
-                     th:if="${#lists.isEmpty(tasks)}">
+                    th:if="${#lists.isEmpty(tasks)}">
 
-                    <p>該当するタスクはありません。</p>
+                    <div th:if="${#lists.isEmpty(workspaceApplications)}">
 
-                    <p class="muted text-small"
-                       th:if="${counts.get('all') == 0}">
-                        応募詳細ページからタスクを追加できます。
-                    </p>
+                        <p>まずは応募先を登録してください。</p>
+
+                        <a th:href="@{/applications(register=true)}">
+                            応募先を登録する →
+                        </a>
+
+                    </div>
+
+                    <div th:unless="${#lists.isEmpty(workspaceApplications)}">
+
+                        <p>該当するタスクはありません。</p>
+
+                        <p class="muted text-small"
+                        th:if="${counts.get('all') == 0}">
+
+                            選考ステップの提出期限や、
+                            「タスク追加」から登録できます。
+
+                        </p>
+
+                    </div>
 
                 </div>
 
@@ -179,9 +214,8 @@
                             <div class="task-company">
 
                                 <a th:href="@{/applications/{id}(
-                                       id=${todo.application.id})}
-                                       + '#taskPanel'"
-                                   th:text="${todo.application.company.name}">
+                                    id=${todo.application.id})}"
+                                th:text="${todo.application.company.name}">
                                     企業名
                                 </a>
 
@@ -258,6 +292,78 @@
 
                         </div>
 
+                        <!-- Task action menu -->
+                        <details class="action-menu activity-menu">
+
+                            <summary class="icon-button"
+                                    aria-label="タスクの操作">
+
+                                <svg viewBox="0 0 24 24"
+                                    width="20"
+                                    height="20"
+                                    fill="currentColor"
+                                    aria-hidden="true">
+
+                                    <circle cx="5" cy="12" r="1.7"/>
+
+                                    <circle cx="12" cy="12" r="1.7"/>
+
+                                    <circle cx="19" cy="12" r="1.7"/>
+
+                                </svg>
+
+                            </summary>
+
+                            <div class="menu-items">
+
+                                <!-- Edit task -->
+                                <button type="button"
+                                        class="menu-action"
+                                        data-edit-workspace-todo
+                                        th:attr="data-todo-id=${todo.id},
+                                                data-application-id=${todo.application.id},
+                                                data-title=${todo.title},
+                                                data-description=${todo.description},
+                                                data-stage-id=${todo.selectionStage != null
+                                                    ? todo.selectionStage.id : ''},
+                                                data-due-date=${todo.dueAt != null
+                                                    ? #temporals.format(
+                                                        todo.dueAt, 'yyyy-MM-dd') : ''},
+                                                data-due-time=${todo.dueAt != null
+                                                    and !todo.dueDateOnly
+                                                    ? #temporals.format(
+                                                        todo.dueAt, 'HH:mm') : ''}">
+
+                                    編集
+
+                                </button>
+
+                                <div class="menu-divider"></div>
+
+                                <!-- Delete task -->
+                                <form method="post"
+                                    th:action="@{/tasks/{appId}/{todoId}/delete(
+                                        appId=${todo.application.id},
+                                        todoId=${todo.id})}"
+                                    onsubmit="return confirm('このタスクを削除しますか？');">
+
+                                    <input type="hidden"
+                                        name="filter"
+                                        th:value="${filter}">
+
+                                    <button type="submit"
+                                            class="menu-action danger-action">
+
+                                        削除
+
+                                    </button>
+
+                                </form>
+
+                            </div>
+
+                        </details>
+
                     </article>
 
                 </div>
@@ -268,6 +374,11 @@
 
     </main>
 
+</div>
+
+<!-- Global task dialog -->
+<div th:replace="~{fragments/workspace-todo ::
+    workspaceTodoDialog}">
 </div>
 
 </body>
