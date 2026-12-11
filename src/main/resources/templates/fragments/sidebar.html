@@ -135,6 +135,42 @@
 
     </nav>
 
+    <!-- Account actions -->
+    <div class="sidebar-account">
+
+        <form method="post"
+            th:action="@{/logout}">
+
+            <button type="submit"
+                    class="sidebar-logout">
+
+                <svg viewBox="0 0 24 24"
+                    width="20"
+                    height="20"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true">
+
+                    <path d="M10 17l5-5-5-5"/>
+
+                    <path d="M15 12H3"/>
+
+                    <path d="M12 3h7a2 2 0 0 1 2 2v14
+                            a2 2 0 0 1-2 2h-7"/>
+
+                </svg>
+
+                <span>ログアウト</span>
+
+            </button>
+
+        </form>
+
+    </div>
+
     <div class="sidebar-footer">
         Job Application Manager
         <br>
