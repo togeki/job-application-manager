@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 
 import com.togeki.jobmanager.application.Application;
-import com.togeki.jobmanager.application.ApplicationRepository;
+import com.togeki.jobmanager.application.ApplicationService;
 import com.togeki.jobmanager.selection.SelectionStage;
 import com.togeki.jobmanager.selection.SelectionStageRepository;
 
@@ -23,16 +23,16 @@ public class TodoService {
             ZoneId.of("Asia/Tokyo");
 
     private final TodoRepository todoRepository;
-    private final ApplicationRepository applicationRepository;
+    private final ApplicationService applicationService;
     private final SelectionStageRepository stageRepository;
 
     public TodoService(
             TodoRepository todoRepository,
-            ApplicationRepository applicationRepository,
+            ApplicationService applicationService,
             SelectionStageRepository stageRepository) {
 
         this.todoRepository = todoRepository;
-        this.applicationRepository = applicationRepository;
+        this.applicationService = applicationService;
         this.stageRepository = stageRepository;
     }
 
@@ -116,11 +116,14 @@ public class TodoService {
                 && now.isAfter(deadline);
 }
 
-    // 2. Find a specific task
+    // 2. Find a task owned by the current user
     @Transactional(readOnly = true)
     public Todo findById(
             Long applicationId,
             Long todoId) {
+
+        // Verify application ownership
+        findApplication(applicationId);
 
         return todoRepository
                 .findByIdAndApplication_Id(
@@ -129,6 +132,7 @@ public class TodoService {
                         new NoSuchElementException(
                                 "Todo not found: " + todoId));
     }
+
 
     // 3. Create a task
     @Transactional
@@ -199,15 +203,16 @@ public class TodoService {
         todoRepository.flush();
     }
 
-    // Verify application existence
-    private Application findApplication(
-            Long applicationId) {
+    // Verify that the application belongs to the current user
+    private Application findApplication(Long applicationId) {
 
-        return applicationRepository.findById(applicationId)
-                .orElseThrow(() ->
-                        new NoSuchElementException(
-                                "Application not found: "
-                                + applicationId));
+        if (applicationId == null) {
+
+            throw new IllegalArgumentException(
+                    "Application ID is required.");
+        }
+
+        return applicationService.findById(applicationId);
     }
 
     // Verify that a stage belongs to the same application

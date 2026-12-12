@@ -1,4 +1,3 @@
-
 package com.togeki.jobmanager.schedule;
 
 import java.net.URI;
@@ -9,7 +8,7 @@ import java.util.NoSuchElementException;
 import java.util.Set;
 
 import com.togeki.jobmanager.application.Application;
-import com.togeki.jobmanager.application.ApplicationRepository;
+import com.togeki.jobmanager.application.ApplicationService;
 import com.togeki.jobmanager.selection.SelectionStage;
 import com.togeki.jobmanager.selection.SelectionStageRepository;
 
@@ -28,16 +27,16 @@ public class ScheduleService {
             );
 
     private final ScheduleRepository scheduleRepository;
-    private final ApplicationRepository applicationRepository;
+    private final ApplicationService applicationService;
     private final SelectionStageRepository stageRepository;
 
     public ScheduleService(
             ScheduleRepository scheduleRepository,
-            ApplicationRepository applicationRepository,
+            ApplicationService applicationService,
             SelectionStageRepository stageRepository) {
 
         this.scheduleRepository = scheduleRepository;
-        this.applicationRepository = applicationRepository;
+        this.applicationService = applicationService;
         this.stageRepository = stageRepository;
     }
 
@@ -53,11 +52,14 @@ public class ScheduleService {
                         applicationId);
     }
 
-    // 2. Find one schedule
+    // 2. Find a schedule owned by the current user
     @Transactional(readOnly = true)
     public Schedule findById(
             Long applicationId,
             Long scheduleId) {
+
+        // Verify application ownership
+        findApplication(applicationId);
 
         return scheduleRepository
                 .findByIdAndApplication_Id(
@@ -170,18 +172,16 @@ public class ScheduleService {
         scheduleRepository.flush();
     }
 
-    // Verify application exists
+    // Verify that the application belongs to the current user
     private Application findApplication(Long applicationId) {
 
         if (applicationId == null) {
+
             throw new IllegalArgumentException(
                     "Application ID is required.");
         }
 
-        return applicationRepository.findById(applicationId)
-                .orElseThrow(() ->
-                        new NoSuchElementException(
-                                "Application not found: " + applicationId));
+        return applicationService.findById(applicationId);
     }
 
     // Verify the stage belongs to the same application
