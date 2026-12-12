@@ -1,4 +1,3 @@
-
 package com.togeki.jobmanager.selection;
 
 import java.time.LocalDateTime;
@@ -8,7 +7,7 @@ import java.util.NoSuchElementException;
 import java.util.Set;
 
 import com.togeki.jobmanager.application.Application;
-import com.togeki.jobmanager.application.ApplicationRepository;
+import com.togeki.jobmanager.application.ApplicationService;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -33,14 +32,14 @@ public class SelectionStageService {
     );
 
     private final SelectionStageRepository stageRepository;
-    private final ApplicationRepository applicationRepository;
+    private final ApplicationService applicationService;
 
     public SelectionStageService(
             SelectionStageRepository stageRepository,
-            ApplicationRepository applicationRepository) {
+            ApplicationService applicationService) {
 
         this.stageRepository = stageRepository;
-        this.applicationRepository = applicationRepository;
+        this.applicationService = applicationService;
     }
 
     // 1. List stages belonging to an application
@@ -55,14 +54,18 @@ public class SelectionStageService {
                         applicationId);
     }
 
-    // 2. Find a specific stage
+    // 2. Find a stage owned by the current user
     @Transactional(readOnly = true)
     public SelectionStage findById(
             Long applicationId,
             Long stageId) {
 
+        // Verify application ownership before accessing stages
+        findApplication(applicationId);
+
         return stageRepository
-                .findByIdAndApplication_Id(stageId, applicationId)
+                .findByIdAndApplication_Id(
+                        stageId, applicationId)
                 .orElseThrow(() ->
                         new NoSuchElementException(
                                 "Selection stage not found: " + stageId));
@@ -240,18 +243,16 @@ public class SelectionStageService {
         reorder(applicationId, orderedStageIds);
     }
 
-    // Verify that the application exists
+    // Verify that the application belongs to the current user
     private Application findApplication(Long applicationId) {
 
         if (applicationId == null) {
+
             throw new IllegalArgumentException(
                     "Application ID is required.");
         }
 
-        return applicationRepository.findById(applicationId)
-                .orElseThrow(() ->
-                        new NoSuchElementException(
-                                "Application not found: " + applicationId));
+        return applicationService.findById(applicationId);
     }
 
     // Validate and apply field values
