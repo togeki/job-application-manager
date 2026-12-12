@@ -14,6 +14,7 @@ import com.togeki.jobmanager.selection.SelectionStageRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.togeki.jobmanager.user.CurrentUserService;
 
 @Service
 public class ScheduleService {
@@ -29,15 +30,18 @@ public class ScheduleService {
     private final ScheduleRepository scheduleRepository;
     private final ApplicationService applicationService;
     private final SelectionStageRepository stageRepository;
+    private final CurrentUserService currentUserService;
 
     public ScheduleService(
             ScheduleRepository scheduleRepository,
             ApplicationService applicationService,
-            SelectionStageRepository stageRepository) {
+            SelectionStageRepository stageRepository,
+            CurrentUserService currentUserService) {
 
         this.scheduleRepository = scheduleRepository;
         this.applicationService = applicationService;
         this.stageRepository = stageRepository;
+        this.currentUserService = currentUserService;
     }
 
     // 1. List schedules for an application
@@ -69,7 +73,7 @@ public class ScheduleService {
                                 "Schedule not found: " + scheduleId));
     }
 
-    // 3. Find schedules for calendar
+    // Find calendar schedules owned by the current user
     @Transactional(readOnly = true)
     public List<Schedule> findByDateRange(
             LocalDateTime start,
@@ -82,9 +86,14 @@ public class ScheduleService {
                     "Invalid date range.");
         }
 
+        Long userId =
+                currentUserService.requireUserId();
+
         return scheduleRepository
-                .findByStartAtGreaterThanEqualAndStartAtLessThanOrderByStartAtAscIdAsc(
-                        start, end);
+                .findByApplication_UserIdAndStartAtGreaterThanEqualAndStartAtLessThanOrderByStartAtAscIdAsc(
+                        userId,
+                        start,
+                        end);
     }
 
     // 4. Create schedule

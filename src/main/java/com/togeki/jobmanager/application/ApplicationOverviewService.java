@@ -1,4 +1,3 @@
-
 package com.togeki.jobmanager.application;
 
 import java.time.LocalDateTime;
@@ -23,6 +22,8 @@ import com.togeki.jobmanager.todo.TodoService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.NoSuchElementException;
+import com.togeki.jobmanager.user.CurrentUserService;
 @Service
 public class ApplicationOverviewService {
 
@@ -46,22 +47,28 @@ public class ApplicationOverviewService {
     private final ScheduleRepository scheduleRepository;
     private final SelectionStageRepository stageRepository;
     private final TodoRepository todoRepository;
+    private final CurrentUserService currentUserService;
 
     public ApplicationOverviewService(
             ScheduleRepository scheduleRepository,
             SelectionStageRepository stageRepository,
-            TodoRepository todoRepository) {
+            TodoRepository todoRepository,
+            CurrentUserService currentUserService) {
 
         this.scheduleRepository = scheduleRepository;
         this.stageRepository = stageRepository;
         this.todoRepository = todoRepository;
+        this.currentUserService = currentUserService;
     }
 
-    // Calculate next actions for multiple applications
+    // Calculate next actions within the current user's workspace
     @Transactional(readOnly = true)
     public Map<Long, NextAction> findNextActions(
             List<Application> applications,
             LocalDateTime now) {
+
+        Long userId =
+                currentUserService.requireUserId();
 
         Map<Long, NextAction> result =
                 new LinkedHashMap<>();
@@ -70,33 +77,47 @@ public class ApplicationOverviewService {
             return result;
         }
 
+        // Reject applications outside the current user's workspace
+        if (applications.stream()
+                .anyMatch(application ->
+                    !userId.equals(application.getUserId()))) {
+
+            throw new NoSuchElementException(
+                    "Application not found.");
+        }
+
         List<Long> applicationIds =
                 applications.stream()
                         .map(Application::getId)
                         .toList();
 
-        // Load related records in batches
+        // Load owned schedules in a single batch
         Map<Long, List<Schedule>> schedulesByApplication =
                 scheduleRepository
-                    .findByApplication_IdInOrderByStartAtAscIdAsc(
+                    .findByApplication_UserIdAndApplication_IdInOrderByStartAtAscIdAsc(
+                            userId,
                             applicationIds)
                     .stream()
                     .collect(Collectors.groupingBy(
                             schedule ->
                                 schedule.getApplication().getId()));
 
+        // Load owned selection stages in a single batch
         Map<Long, List<SelectionStage>> stagesByApplication =
                 stageRepository
-                    .findByApplication_IdInOrderBySortOrderAscIdAsc(
+                    .findByApplication_UserIdAndApplication_IdInOrderBySortOrderAscIdAsc(
+                            userId,
                             applicationIds)
                     .stream()
                     .collect(Collectors.groupingBy(
                             stage ->
                                 stage.getApplication().getId()));
 
+        // Load owned tasks in a single batch
         Map<Long, List<Todo>> todosByApplication =
                 todoRepository
-                    .findByApplication_IdInOrderByIdDesc(
+                    .findByApplication_UserIdAndApplication_IdInOrderByIdDesc(
+                            userId,
                             applicationIds)
                     .stream()
                     .collect(Collectors.groupingBy(

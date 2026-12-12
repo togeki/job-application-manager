@@ -17,19 +17,15 @@ public interface CompanyRepository
     // Search companies owned by a user
     List<Company>
         findByUserIdAndNameContainingIgnoreCaseOrderByNameAsc(
-            Long userId,
-            String name);
+                Long userId,
+                String name);
 
-    // Find a company only within the owner's workspace
+    // Find a company within the owner's workspace
     Optional<Company> findByIdAndUserId(
             Long id,
             Long userId);
 
-    // Legacy search method
-    List<Company> findByNameContainingIgnoreCase(
-            String name);
-
-    // Count applications belonging to a company
+    // Count applications belonging to a verified company
     @Query(value = """
             SELECT COUNT(*)
             FROM applications

@@ -26,7 +26,17 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+
+import com.togeki.jobmanager.application.ApplicationOverviewService;
+import com.togeki.jobmanager.application.NextAction;
+import com.togeki.jobmanager.todo.TodoController;
+
+import org.springframework.ui.ExtendedModelMap;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
+
+import java.util.Map;
 
 class ScheduleTodoOwnershipTest {
 
@@ -51,6 +61,9 @@ class ScheduleTodoOwnershipTest {
 
     private Application ownApplication;
     private SelectionStage ownStage;
+        
+    private CurrentUserService currentUserService;
+    private ApplicationService applicationService;
 
     @BeforeEach
     void setUp() {
@@ -70,13 +83,13 @@ class ScheduleTodoOwnershipTest {
         stageRepository =
                 mock(SelectionStageRepository.class);
 
-        CurrentUserService currentUserService =
+        currentUserService =
                 mock(CurrentUserService.class);
 
         when(currentUserService.requireUserId())
                 .thenReturn(USER_ID);
 
-        ApplicationService applicationService =
+        applicationService =
                 new ApplicationService(
                         applicationRepository,
                         companyRepository,
@@ -85,12 +98,14 @@ class ScheduleTodoOwnershipTest {
         scheduleService = new ScheduleService(
                 scheduleRepository,
                 applicationService,
-                stageRepository);
+                stageRepository,
+                currentUserService);
 
         todoService = new TodoService(
                 todoRepository,
                 applicationService,
-                stageRepository);
+                stageRepository,
+                currentUserService);
 
         ownApplication = new Application(USER_ID);
 
@@ -450,5 +465,265 @@ class ScheduleTodoOwnershipTest {
                 List.of(todo),
                 todoService.findByApplicationId(
                         OWN_APP_ID));
+    }
+
+    // Verify that the workspace query uses the current user ID
+    @Test
+    void scopesWorkspaceTasksToCurrentUser() {
+
+        Todo ownTodo = new Todo();
+
+        ownTodo.setApplication(ownApplication);
+        ownTodo.setTitle("My task");
+
+        ReflectionTestUtils.setField(
+                ownTodo, "id", TODO_ID);
+
+        when(todoRepository
+                .findByApplication_UserIdOrderByIdDesc(
+                        USER_ID))
+                .thenReturn(List.of(ownTodo));
+
+        assertEquals(
+                List.of(ownTodo),
+                todoService.findAllForWorkspace());
+
+        verify(todoRepository)
+                .findByApplication_UserIdOrderByIdDesc(
+                        USER_ID);
+
+        // Switch the simulated authenticated user
+        when(currentUserService.requireUserId())
+                .thenReturn(2L);
+
+        when(todoRepository
+                .findByApplication_UserIdOrderByIdDesc(2L))
+                .thenReturn(List.of());
+
+        assertTrue(
+                todoService.findAllForWorkspace().isEmpty());
+
+        verify(todoRepository)
+                .findByApplication_UserIdOrderByIdDesc(2L);
+    }
+
+
+    // Verify user-scoped calendar queries
+    @Test
+    void scopesCalendarQueriesToCurrentUser() {
+
+        LocalDateTime end = START_AT.plusDays(7);
+
+        when(scheduleRepository
+                .findByApplication_UserIdAndStartAtGreaterThanEqualAndStartAtLessThanOrderByStartAtAscIdAsc(
+                        USER_ID, START_AT, end))
+                .thenReturn(List.of());
+
+        when(todoRepository
+                .findByApplication_UserIdAndDueAtGreaterThanEqualAndDueAtLessThanOrderByDueAtAscIdAsc(
+                        USER_ID, START_AT, end))
+                .thenReturn(List.of());
+
+        assertTrue(
+                scheduleService
+                    .findByDateRange(START_AT, end)
+                    .isEmpty());
+
+        assertTrue(
+                todoService
+                    .findByDateRange(START_AT, end)
+                    .isEmpty());
+
+        verify(scheduleRepository)
+                .findByApplication_UserIdAndStartAtGreaterThanEqualAndStartAtLessThanOrderByStartAtAscIdAsc(
+                        USER_ID, START_AT, end);
+
+        verify(todoRepository)
+                .findByApplication_UserIdAndDueAtGreaterThanEqualAndDueAtLessThanOrderByDueAtAscIdAsc(
+                        USER_ID, START_AT, end);
+    }
+
+
+    // Reject global queries without authentication
+    @Test
+    void rejectsUnauthenticatedGlobalQueries() {
+
+        when(currentUserService.requireUserId())
+                .thenThrow(
+                    new AuthenticationCredentialsNotFoundException(
+                            "Authentication required."));
+
+        LocalDateTime end = START_AT.plusDays(7);
+
+        ApplicationOverviewService overviewService =
+                new ApplicationOverviewService(
+                        scheduleRepository,
+                        stageRepository,
+                        todoRepository,
+                        currentUserService);
+
+        assertAll(
+
+            () -> assertThrows(
+                AuthenticationCredentialsNotFoundException.class,
+                () -> todoService.findAllForWorkspace()),
+
+            () -> assertThrows(
+                AuthenticationCredentialsNotFoundException.class,
+                () -> scheduleService.findByDateRange(
+                        START_AT, end)),
+
+            () -> assertThrows(
+                AuthenticationCredentialsNotFoundException.class,
+                () -> todoService.findByDateRange(
+                        START_AT, end)),
+
+            () -> assertThrows(
+                AuthenticationCredentialsNotFoundException.class,
+                () -> overviewService.findNextActions(
+                        List.of(), START_AT))
+        );
+
+        verifyNoInteractions(
+                scheduleRepository,
+                todoRepository,
+                stageRepository);
+    }
+
+
+    // Verify owner-scoped overview batch queries
+    @Test
+    void scopesOverviewQueriesToCurrentUser() {
+
+        ApplicationOverviewService overviewService =
+                new ApplicationOverviewService(
+                        scheduleRepository,
+                        stageRepository,
+                        todoRepository,
+                        currentUserService);
+
+        List<Long> applicationIds =
+                List.of(OWN_APP_ID);
+
+        when(scheduleRepository
+                .findByApplication_UserIdAndApplication_IdInOrderByStartAtAscIdAsc(
+                        USER_ID, applicationIds))
+                .thenReturn(List.of());
+
+        when(stageRepository
+                .findByApplication_UserIdAndApplication_IdInOrderBySortOrderAscIdAsc(
+                        USER_ID, applicationIds))
+                .thenReturn(List.of());
+
+        when(todoRepository
+                .findByApplication_UserIdAndApplication_IdInOrderByIdDesc(
+                        USER_ID, applicationIds))
+                .thenReturn(List.of());
+
+        Map<Long, NextAction> result =
+                overviewService.findNextActions(
+                        List.of(ownApplication),
+                        START_AT);
+
+        assertEquals(1, result.size());
+
+        assertTrue(
+                result.containsKey(OWN_APP_ID));
+
+        verify(scheduleRepository)
+                .findByApplication_UserIdAndApplication_IdInOrderByStartAtAscIdAsc(
+                        USER_ID, applicationIds);
+
+        verify(stageRepository)
+                .findByApplication_UserIdAndApplication_IdInOrderBySortOrderAscIdAsc(
+                        USER_ID, applicationIds);
+
+        verify(todoRepository)
+                .findByApplication_UserIdAndApplication_IdInOrderByIdDesc(
+                        USER_ID, applicationIds);
+    }
+
+
+    // Reject a mixed list containing another user's application
+    @Test
+    void rejectsForeignApplicationsInOverview() {
+
+        Application foreignApplication =
+                new Application(2L);
+
+        ReflectionTestUtils.setField(
+                foreignApplication,
+                "id",
+                OTHER_APP_ID);
+
+        ApplicationOverviewService overviewService =
+                new ApplicationOverviewService(
+                        scheduleRepository,
+                        stageRepository,
+                        todoRepository,
+                        currentUserService);
+
+        assertThrows(
+                NoSuchElementException.class,
+                () -> overviewService.findNextActions(
+                        List.of(
+                            ownApplication,
+                            foreignApplication),
+                        START_AT));
+
+        verifyNoInteractions(
+                scheduleRepository,
+                stageRepository,
+                todoRepository);
+    }
+
+
+    // Verify selection-stage options in the task workspace
+    @Test
+    void scopesWorkspaceStageOptionsToCurrentUser() {
+
+        when(applicationRepository
+                .findByUserIdOrderByIdDesc(USER_ID))
+                .thenReturn(List.of(ownApplication));
+
+        when(todoRepository
+                .findByApplication_UserIdOrderByIdDesc(
+                        USER_ID))
+                .thenReturn(List.of());
+
+        when(stageRepository
+                .findByApplication_UserIdAndApplication_IdInOrderBySortOrderAscIdAsc(
+                        USER_ID,
+                        List.of(OWN_APP_ID)))
+                .thenReturn(List.of(ownStage));
+
+        TodoController controller =
+                new TodoController(
+                        todoService,
+                        applicationService,
+                        stageRepository,
+                        currentUserService);
+
+        ExtendedModelMap model =
+                new ExtendedModelMap();
+
+        String view = controller.list(
+                "open", model);
+
+        assertEquals(
+                "todos/list", view);
+
+        assertEquals(
+                List.of(ownApplication),
+                model.get("workspaceApplications"));
+
+        assertEquals(
+                List.of(ownStage),
+                model.get("workspaceStages"));
+
+        verify(stageRepository)
+                .findByApplication_UserIdAndApplication_IdInOrderBySortOrderAscIdAsc(
+                        USER_ID,
+                        List.of(OWN_APP_ID));
     }
 }

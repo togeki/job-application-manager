@@ -1,4 +1,3 @@
-
 package com.togeki.jobmanager.schedule;
 
 import java.time.LocalDateTime;
@@ -11,36 +10,29 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface ScheduleRepository
         extends JpaRepository<Schedule, Long> {
 
-    // 1. Find schedules belonging to an application
-    @EntityGraph(attributePaths = {
-            "application",
-            "application.company",
-            "selectionStage"
-    })
-    List<Schedule> findByApplication_IdOrderByStartAtAscIdAsc(
-            Long applicationId);
-
-    // 2. Find schedules linked to a selection stage
-    @EntityGraph(attributePaths = {
-            "application",
-            "application.company",
-            "selectionStage"
-    })
-    List<Schedule> findBySelectionStage_IdOrderByStartAtAscIdAsc(
-            Long selectionStageId);
-
-    // 3. Find schedules within a date range
+    // Find schedules belonging to a verified application
     @EntityGraph(attributePaths = {
             "application",
             "application.company",
             "selectionStage"
     })
     List<Schedule>
-        findByStartAtGreaterThanEqualAndStartAtLessThanOrderByStartAtAscIdAsc(
+        findByApplication_IdOrderByStartAtAscIdAsc(
+                Long applicationId);
+
+    // Find schedules within the current user's date range
+    @EntityGraph(attributePaths = {
+            "application",
+            "application.company",
+            "selectionStage"
+    })
+    List<Schedule>
+        findByApplication_UserIdAndStartAtGreaterThanEqualAndStartAtLessThanOrderByStartAtAscIdAsc(
+                Long userId,
                 LocalDateTime start,
                 LocalDateTime end);
 
-    // 4. Find a schedule belonging to a specific application
+    // Find a schedule belonging to a verified application
     @EntityGraph(attributePaths = {
             "application",
             "application.company",
@@ -50,12 +42,13 @@ public interface ScheduleRepository
             Long id,
             Long applicationId);
 
-    // Find schedules for multiple applications
+    // Find schedules for multiple owned applications
     @EntityGraph(attributePaths = {
             "application",
             "selectionStage"
     })
     List<Schedule>
-        findByApplication_IdInOrderByStartAtAscIdAsc(
+        findByApplication_UserIdAndApplication_IdInOrderByStartAtAscIdAsc(
+                Long userId,
                 List<Long> applicationIds);
 }

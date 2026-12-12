@@ -1,4 +1,3 @@
-
 package com.togeki.jobmanager.todo;
 
 import java.time.LocalDateTime;
@@ -25,6 +24,8 @@ import com.togeki.jobmanager.selection.SelectionStageRepository;
 import jakarta.validation.Valid;
 import org.springframework.validation.BindingResult;
 
+import com.togeki.jobmanager.user.CurrentUserService;
+
 @Controller
 @RequestMapping("/tasks")
 public class TodoController {
@@ -38,15 +39,18 @@ public class TodoController {
     private final TodoService todoService;
     private final ApplicationService applicationService;
     private final SelectionStageRepository stageRepository;
+    private final CurrentUserService currentUserService;
 
     public TodoController(
             TodoService todoService,
             ApplicationService applicationService,
-            SelectionStageRepository stageRepository) {
+            SelectionStageRepository stageRepository,
+            CurrentUserService currentUserService) {
 
         this.todoService = todoService;
         this.applicationService = applicationService;
         this.stageRepository = stageRepository;
+        this.currentUserService = currentUserService;
     }
 
     // Display tasks across all applications
@@ -139,12 +143,13 @@ public class TodoController {
                         .map(Application::getId)
                         .toList();
 
-        // Load selection stages in a single batch
+        // Load selection stages within the current user's workspace
         List<SelectionStage> stages =
                 applicationIds.isEmpty()
                     ? List.of()
                     : stageRepository
-                        .findByApplication_IdInOrderBySortOrderAscIdAsc(
+                        .findByApplication_UserIdAndApplication_IdInOrderBySortOrderAscIdAsc(
+                                currentUserService.requireUserId(),
                                 applicationIds);
 
         model.addAttribute(

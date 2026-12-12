@@ -16,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalTime;
 import java.util.Comparator;
 
+import com.togeki.jobmanager.user.CurrentUserService;
+
 @Service
 public class TodoService {
 
@@ -25,15 +27,18 @@ public class TodoService {
     private final TodoRepository todoRepository;
     private final ApplicationService applicationService;
     private final SelectionStageRepository stageRepository;
+    private final CurrentUserService currentUserService;
 
     public TodoService(
             TodoRepository todoRepository,
             ApplicationService applicationService,
-            SelectionStageRepository stageRepository) {
+            SelectionStageRepository stageRepository,
+            CurrentUserService currentUserService) {
 
         this.todoRepository = todoRepository;
         this.applicationService = applicationService;
         this.stageRepository = stageRepository;
+        this.currentUserService = currentUserService;
     }
 
     // 1. List tasks belonging to an application
@@ -48,12 +53,16 @@ public class TodoService {
                         applicationId);
     }
 
-    // Find all tasks ordered by completion status and deadline
+    // Find tasks within the current user's workspace
     @Transactional(readOnly = true)
     public List<Todo> findAllForWorkspace() {
 
+        Long userId =
+                currentUserService.requireUserId();
+
         return todoRepository
-                .findAllByOrderByIdDesc()
+                .findByApplication_UserIdOrderByIdDesc(
+                        userId)
                 .stream()
                 .sorted(
                     Comparator
@@ -69,7 +78,7 @@ public class TodoService {
                 .toList();
     }
 
-    // Find task deadlines for the calendar
+    // Find calendar deadlines owned by the current user
     @Transactional(readOnly = true)
     public List<Todo> findByDateRange(
             LocalDateTime start,
@@ -82,9 +91,14 @@ public class TodoService {
                     "Invalid date range.");
         }
 
+        Long userId =
+                currentUserService.requireUserId();
+
         return todoRepository
-                .findByDueAtGreaterThanEqualAndDueAtLessThanOrderByDueAtAscIdAsc(
-                        start, end);
+                .findByApplication_UserIdAndDueAtGreaterThanEqualAndDueAtLessThanOrderByDueAtAscIdAsc(
+                        userId,
+                        start,
+                        end);
     }
 
     // Convert a stored deadline to its effective deadline
