@@ -1,4 +1,3 @@
-
 package com.togeki.jobmanager.application;
 
 import com.togeki.jobmanager.company.Company;

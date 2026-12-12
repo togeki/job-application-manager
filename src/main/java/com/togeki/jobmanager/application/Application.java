@@ -19,6 +19,12 @@ public class Application {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    
+    // Owner of the application record
+    @Column(name = "user_id",
+            nullable = false,
+            updatable = false)
+    private Long userId;
 
     // Many applications can belong to one company
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -58,6 +64,18 @@ public class Application {
     public Application() {
     }
 
+    // Create an application owned by an authenticated user
+    public Application(Long userId) {
+
+        this.userId =
+                java.util.Objects.requireNonNull(userId);
+    }
+
+    public Long getUserId() {
+
+        return userId;
+    }
+    
     public Long getId() {
         return id;
     }

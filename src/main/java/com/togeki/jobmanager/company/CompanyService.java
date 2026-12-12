@@ -1,4 +1,3 @@
-
 package com.togeki.jobmanager.company;
 
 import java.net.URI;
@@ -6,7 +5,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.Sort;
+import com.togeki.jobmanager.user.CurrentUserService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,29 +14,45 @@ public class CompanyService {
 
     private final CompanyRepository companyRepository;
 
+    private final CurrentUserService currentUserService;
+
     // Constructor injection
-    public CompanyService(CompanyRepository companyRepository) {
+    public CompanyService(
+            CompanyRepository companyRepository,
+            CurrentUserService currentUserService) {
+
         this.companyRepository = companyRepository;
+        this.currentUserService = currentUserService;
     }
 
-    // 1. List and search companies
+    // 1. List and search companies owned by the current user
     @Transactional(readOnly = true)
     public List<Company> findAll(String keyword) {
 
+        Long userId =
+                currentUserService.requireUserId();
+
         if (keyword == null || keyword.isBlank()) {
-            return companyRepository.findAll(
-                    Sort.by(Sort.Direction.ASC, "name"));
+
+            return companyRepository
+                    .findByUserIdOrderByNameAsc(userId);
         }
 
         return companyRepository
-                .findByNameContainingIgnoreCase(keyword.trim());
+                .findByUserIdAndNameContainingIgnoreCaseOrderByNameAsc(
+                        userId,
+                        keyword.trim());
     }
 
-    // 2. Find one company by ID
+    // 2. Find a company owned by the current user
     @Transactional(readOnly = true)
     public Company findById(Long id) {
 
-        return companyRepository.findById(id)
+        Long userId =
+                currentUserService.requireUserId();
+
+        return companyRepository
+                .findByIdAndUserId(id, userId)
                 .orElseThrow(() ->
                         new NoSuchElementException(
                                 "Company not found: " + id));
@@ -50,7 +65,8 @@ public class CompanyService {
             String industry,
             String websiteUrl) {
 
-        Company company = new Company();
+        Company company = new Company(
+                currentUserService.requireUserId());
 
         applyFields(company, name, industry, websiteUrl);
 

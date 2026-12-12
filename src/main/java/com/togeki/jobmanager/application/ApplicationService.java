@@ -1,4 +1,3 @@
-
 package com.togeki.jobmanager.application;
 
 import java.net.URI;
@@ -15,6 +14,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.togeki.jobmanager.user.CurrentUserService;
+
 @Service
 public class ApplicationService {
 
@@ -29,40 +30,56 @@ public class ApplicationService {
 
     private final ApplicationRepository applicationRepository;
     private final CompanyRepository companyRepository;
+    private final CurrentUserService currentUserService;
 
     // Constructor injection
     public ApplicationService(
             ApplicationRepository applicationRepository,
-            CompanyRepository companyRepository) {
+            CompanyRepository companyRepository,
+            CurrentUserService currentUserService) {
 
         this.applicationRepository = applicationRepository;
         this.companyRepository = companyRepository;
+        this.currentUserService = currentUserService;
     }
 
-    // 1. Get all application records
+    // 1. Get application records owned by the current user
     @Transactional(readOnly = true)
     public List<Application> findAll() {
-        return applicationRepository.findAllByOrderByIdDesc();
+
+        return applicationRepository
+                .findByUserIdOrderByIdDesc(
+                    currentUserService.requireUserId());
     }
 
-    // 2. Filter by company
+    // 2. Filter by company within the current user's workspace
     @Transactional(readOnly = true)
     public List<Application> findByCompanyId(Long companyId) {
+
         return applicationRepository
-                .findByCompany_IdOrderByIdDesc(companyId);
+                .findByUserIdAndCompany_IdOrderByIdDesc(
+                    currentUserService.requireUserId(),
+                    companyId);
     }
 
-    // 3. Filter by status
+    // 3. Filter by status within the current user's workspace
     @Transactional(readOnly = true)
     public List<Application> findByStatus(String status) {
+
         return applicationRepository
-                .findByStatusOrderByIdDesc(normalizeStatus(status));
+                .findByUserIdAndStatusOrderByIdDesc(
+                    currentUserService.requireUserId(),
+                    normalizeStatus(status));
     }
 
-    // 4. Find one application
+    // 4. Find an application owned by the current user
     @Transactional(readOnly = true)
     public Application findById(Long id) {
-        return applicationRepository.findById(id)
+
+        return applicationRepository
+                .findByIdAndUserId(
+                    id,
+                    currentUserService.requireUserId())
                 .orElseThrow(() ->
                         new NoSuchElementException(
                                 "Application not found: " + id));
@@ -80,7 +97,8 @@ public class ApplicationService {
 
         Company company = findCompany(companyId);
 
-        Application application = new Application();
+        Application application = new Application(
+                currentUserService.requireUserId());
 
         applyFields(
                 application,
@@ -139,15 +157,20 @@ public class ApplicationService {
         }
     }
 
-    // Find company and check its existence
+    // Find a company owned by the current user
     private Company findCompany(Long companyId) {
 
         if (companyId == null) {
+
             throw new IllegalArgumentException(
                     "Company is required.");
         }
 
-        return companyRepository.findById(companyId)
+        Long userId =
+                currentUserService.requireUserId();
+
+        return companyRepository
+                .findByIdAndUserId(companyId, userId)
                 .orElseThrow(() ->
                         new NoSuchElementException(
                                 "Company not found: " + companyId));

@@ -13,6 +13,12 @@ public class Company {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    // Owner of the company record
+    @Column(name = "user_id",
+            nullable = false,
+            updatable = false)
+    private Long userId;
+
     @Column(nullable = false, length = 200)
     private String name;
 
@@ -31,6 +37,13 @@ public class Company {
     public Company() {
     }
 
+    // Create a company owned by an authenticated user
+    public Company(Long userId) {
+
+        this.userId =
+                java.util.Objects.requireNonNull(userId);
+    }
+
     @PrePersist
     protected void onCreate() {
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
@@ -47,6 +60,11 @@ public class Company {
         return id;
     }
 
+    public Long getUserId() {
+
+        return userId;
+    }
+    
     public String getName() {
         return name;
     }
