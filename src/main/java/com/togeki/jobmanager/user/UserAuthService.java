@@ -21,18 +21,11 @@ public class UserAuthService
         this.userRepository = userRepository;
     }
 
-    // Load account information for Spring Security
+    // Authenticate an account by its normalized email address
     @Override
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(
             String username) {
-
-        // Temporary restriction until data isolation is implemented
-        if (userRepository.count() != 1) {
-
-            throw new UsernameNotFoundException(
-                    "Authentication unavailable.");
-        }
 
         String email = username
                 .strip()

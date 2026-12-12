@@ -68,6 +68,16 @@
 
         </div>
 
+        <!-- Registration success message -->
+        <div class="message"
+            role="status"
+            th:if="${param.registered != null}">
+
+            アカウントを作成しました。
+            ログインしてください。
+
+        </div>
+
         <!-- Logout message -->
         <div class="message"
              role="status"
@@ -121,9 +131,20 @@
 
         </form>
 
-        <p class="auth-footer">
-            アカウントによる認証が必要です。
-        </p>
+        <div class="auth-switch">
+
+            <p>
+                アカウントをお持ちでない方
+            </p>
+
+            <a class="auth-link"
+            th:href="@{/register}">
+
+                アカウントを作成
+
+            </a>
+
+        </div>
 
     </section>
 

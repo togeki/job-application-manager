@@ -23,7 +23,6 @@ import java.util.stream.Collectors;
 
 import com.togeki.jobmanager.JobApplicationManagerApplication;
 import com.togeki.jobmanager.user.AppUser;
-import com.togeki.jobmanager.user.LoginUser;
 import com.togeki.jobmanager.user.UserRepository;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -33,16 +32,10 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import org.springframework.security.authentication.AuthenticationProvider;
-import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -62,7 +55,6 @@ import static org.junit.jupiter.api.Assertions.*;
         "JOBMANAGER_BOOTSTRAP_PASSWORD=SyntheticTestPasswordA123"
     }
 )
-@Import(MultiUserIsolationIT.TestAuthenticationConfig.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @EnabledIfEnvironmentVariable(
     named = "JOBMANAGER_OWNERSHIP_TEST",
@@ -108,37 +100,6 @@ class MultiUserIsolationIT {
 
     private LocalDate eventDate;
 
-    // Authentication provider for the integration test only
-    @TestConfiguration(proxyBeanMethods = false)
-    static class TestAuthenticationConfig {
-
-        @Bean
-        AuthenticationProvider testAuthenticationProvider(
-                UserRepository userRepository,
-                PasswordEncoder passwordEncoder) {
-
-            DaoAuthenticationProvider provider =
-                    new DaoAuthenticationProvider(username -> {
-
-                        String email = username
-                                .strip()
-                                .toLowerCase(Locale.ROOT);
-
-                        AppUser account = userRepository
-                                .findByEmail(email)
-                                .orElseThrow(() ->
-                                    new UsernameNotFoundException(
-                                            "Invalid credentials."));
-
-                        return new LoginUser(account);
-                    });
-
-            provider.setPasswordEncoder(passwordEncoder);
-
-            return provider;
-        }
-    }
-
     // Store the IDs of records owned by one test account
     private record AccountData(
             Long userId,
@@ -151,7 +112,7 @@ class MultiUserIsolationIT {
     }
 
     @BeforeAll
-    void prepareTestData() {
+    void prepareTestData() throws Exception {
 
         // Refuse to operate outside the dedicated test database
         assertEquals(
@@ -177,12 +138,59 @@ class MultiUserIsolationIT {
                 .findByEmail(EMAIL_A)
                 .orElseThrow();
 
-        // Create a second account after application startup
-        AppUser userB = userRepository.saveAndFlush(
-                new AppUser(
-                        EMAIL_B,
-                        passwordEncoder.encode(PASSWORD_B),
-                        "Test User B"));
+        // Register account B through the real HTTP endpoint
+        HttpClient registrationClient = newClient();
+
+        String registrationToken =
+                csrf(registrationClient, "/register");
+
+        HttpResponse<String> registrationResponse = post(
+                registrationClient,
+                "/register",
+                Map.of(
+                        "displayName", "Test User B",
+                        "email", EMAIL_B.toUpperCase(Locale.ROOT),
+                        "password", PASSWORD_B,
+                        "confirmPassword", PASSWORD_B,
+
+                        // An additional role field must not be accepted
+                        "role", "ADMIN"),
+                registrationToken);
+
+        assertStatus(302, registrationResponse);
+
+        assertTrue(
+                registrationResponse.headers()
+                        .firstValue("Location")
+                        .orElse("")
+                        .endsWith("/login?registered"));
+
+        AppUser userB = userRepository
+                .findByEmail(EMAIL_B)
+                .orElseThrow();
+
+        // Verify the stored account and BCrypt password
+        assertEquals(EMAIL_B, userB.getEmail());
+
+        assertEquals(
+                "Test User B",
+                userB.getDisplayName());
+
+        assertEquals("USER", userB.getRole());
+
+        assertNotEquals(
+                PASSWORD_B,
+                userB.getPasswordHash());
+
+        assertTrue(
+                passwordEncoder.matches(
+                        PASSWORD_B,
+                        userB.getPasswordHash()));
+
+        // Registration must not automatically authenticate the client
+        assertStatus(
+                302,
+                get(registrationClient, "/dashboard"));
 
         eventDate = LocalDate.now(
                 ZoneId.of("Asia/Tokyo")).plusDays(1);
@@ -933,5 +941,171 @@ class MultiUserIsolationIT {
                         accountA.appId()));
 
         assertEquals(before, snapshot());
+    }
+
+    // Reject invalid registrations without creating accounts
+    @Test
+    void rejectsInvalidRegistrations() throws Exception {
+
+        HttpClient client = newClient();
+
+        String token = csrf(client, "/register");
+
+        long before = userRepository.count();
+
+        String originalHash = userRepository
+                .findByEmail(EMAIL_A)
+                .orElseThrow()
+                .getPasswordHash();
+
+        String newEmail = "invalid@example.test";
+
+        // Reject a duplicate email regardless of letter case
+        assertStatus(200, post(
+                client,
+                "/register",
+                Map.of(
+                        "displayName", "Duplicate User",
+                        "email", " " + EMAIL_A
+                                .toUpperCase(Locale.ROOT) + " ",
+                        "password", PASSWORD_B,
+                        "confirmPassword", PASSWORD_B),
+                token));
+
+        // Reject mismatched passwords
+        HttpResponse<String> mismatchResponse = post(
+                client,
+                "/register",
+                Map.of(
+                        "displayName", "Invalid User",
+                        "email", newEmail,
+                        "password", PASSWORD_A,
+                        "confirmPassword", PASSWORD_B),
+                token);
+
+        assertStatus(200, mismatchResponse);
+
+        // Verify that password values are not returned in HTML
+        assertFalse(
+                mismatchResponse.body().contains(PASSWORD_A));
+
+        assertFalse(
+                mismatchResponse.body().contains(PASSWORD_B));
+
+        // Reject a short password
+        assertStatus(200, post(
+                client,
+                "/register",
+                Map.of(
+                        "displayName", "Invalid User",
+                        "email", newEmail,
+                        "password", "short",
+                        "confirmPassword", "short"),
+                token));
+
+        // Reject a password exceeding BCrypt's UTF-8 byte limit
+        String longPassword = "漢".repeat(25);
+
+        assertStatus(200, post(
+                client,
+                "/register",
+                Map.of(
+                        "displayName", "Invalid User",
+                        "email", newEmail,
+                        "password", longPassword,
+                        "confirmPassword", longPassword),
+                token));
+
+        // Reject an invalid email
+        assertStatus(200, post(
+                client,
+                "/register",
+                Map.of(
+                        "displayName", "Invalid User",
+                        "email", "invalid-email",
+                        "password", PASSWORD_A,
+                        "confirmPassword", PASSWORD_A),
+                token));
+
+        // Reject an empty display name
+        assertStatus(200, post(
+                client,
+                "/register",
+                Map.of(
+                        "displayName", " ",
+                        "email", newEmail,
+                        "password", PASSWORD_A,
+                        "confirmPassword", PASSWORD_A),
+                token));
+
+        assertEquals(before, userRepository.count());
+
+        assertFalse(
+                userRepository.existsByEmail(newEmail));
+
+        // Existing credentials must remain unchanged
+        assertEquals(
+                originalHash,
+                userRepository.findByEmail(EMAIL_A)
+                        .orElseThrow()
+                        .getPasswordHash());
+    }
+
+
+    // Enforce CSRF protection and authenticated-user restrictions
+    @Test
+    void protectsRegistrationEndpoint() throws Exception {
+
+        long before = userRepository.count();
+
+        HttpClient anonymous = newClient();
+
+        Map<String, String> fields = Map.of(
+                "displayName", "Blocked User",
+                "email", "blocked@example.test",
+                "password", PASSWORD_A,
+                "confirmPassword", PASSWORD_A);
+
+        // Initialize a session without submitting its CSRF token
+        csrf(anonymous, "/register");
+
+        assertStatus(403, post(
+                anonymous,
+                "/register",
+                fields,
+                null));
+
+        assertStatus(403, post(
+                anonymous,
+                "/register",
+                fields,
+                "invalid-csrf-token"));
+
+        // An authenticated user must log out before registering
+        HttpClient authenticated =
+                login(EMAIL_A, PASSWORD_A);
+
+        HttpResponse<String> response =
+                get(authenticated, "/register");
+
+        assertStatus(302, response);
+
+        assertTrue(
+                response.headers()
+                        .firstValue("Location")
+                        .orElse("")
+                        .endsWith("/dashboard"));
+
+        assertStatus(302, post(
+                authenticated,
+                "/register",
+                fields,
+                csrf(authenticated, "/dashboard")));
+
+        assertEquals(before, userRepository.count());
+
+        assertFalse(
+                userRepository.existsByEmail(
+                        "blocked@example.test"));
     }
 }

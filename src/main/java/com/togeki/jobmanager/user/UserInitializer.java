@@ -53,18 +53,10 @@ public class UserInitializer
 
         long userCount = userRepository.count();
 
-        // Prevent multiple accounts before ownership checks
-        if (userCount > 1) {
+        // Preserve all existing user accounts
+        if (userCount > 0) {
 
-            throw new IllegalStateException(
-                "Multiple accounts are not allowed "
-                + "until data isolation is implemented.");
-        }
-
-        // Do not overwrite an existing account
-        if (userCount == 1) {
-
-            log.info("User account already initialized.");
+            log.info("User accounts already initialized.");
 
             return;
         }

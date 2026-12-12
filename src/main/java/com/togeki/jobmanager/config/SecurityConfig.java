@@ -35,6 +35,7 @@ public class SecurityConfig {
 
                 .requestMatchers(
                         "/login",
+                        "/register",
                         "/css/**")
                 .permitAll()
 

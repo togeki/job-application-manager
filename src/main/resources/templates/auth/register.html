@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>アカウント作成 | Job Manager</title>
+
+    <link rel="stylesheet"
+          th:href="@{/css/app.css}">
+
+</head>
+
+<body class="auth-page">
+
+<main class="auth-container">
+
+    <section class="auth-card auth-register-card">
+
+        <!-- Brand -->
+        <div class="auth-brand">
+
+            <div class="auth-brand-icon">
+
+                <svg viewBox="0 0 24 24"
+                     width="28"
+                     height="28"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.7"
+                     stroke-linecap="round"
+                     stroke-linejoin="round"
+                     aria-hidden="true">
+
+                    <rect x="3" y="7"
+                          width="18" height="14" rx="2"/>
+
+                    <path d="M8 7V5a2 2 0 0 1 2-2h4
+                             a2 2 0 0 1 2 2v2"/>
+
+                    <path d="M3 12h18"/>
+
+                </svg>
+
+            </div>
+
+            <h1>Job Manager</h1>
+
+            <p class="muted">
+                就職活動管理システム
+            </p>
+
+        </div>
+
+        <h2 class="auth-title">
+            アカウント作成
+        </h2>
+
+        <form method="post"
+              th:action="@{/register}"
+              th:object="${registrationForm}">
+
+            <!-- Registration validation errors -->
+            <div class="error"
+                 role="alert"
+                 th:if="${#fields.hasAnyErrors()}">
+
+                <ul class="auth-error-list">
+
+                    <li th:each="message : ${#fields.errors('*')}"
+                        th:text="${message}">
+                        入力内容を確認してください。
+                    </li>
+
+                </ul>
+
+            </div>
+
+            <!-- Display name -->
+            <div class="field">
+
+                <label for="displayName">
+                    表示名
+                </label>
+
+                <input type="text"
+                       th:field="*{displayName}"
+                       maxlength="100"
+                       autocomplete="nickname"
+                       placeholder="例：山田 太郎"
+                       required
+                       autofocus>
+
+            </div>
+
+            <!-- Email address -->
+            <div class="field">
+
+                <label for="email">
+                    メールアドレス
+                </label>
+
+                <input type="email"
+                       th:field="*{email}"
+                       maxlength="254"
+                       autocomplete="username"
+                       placeholder="example@email.com"
+                       required>
+
+            </div>
+
+            <!-- Password -->
+            <div class="field">
+
+                <label for="password">
+                    パスワード
+                </label>
+
+                <input id="password"
+                       name="password"
+                       type="password"
+                       autocomplete="new-password"
+                       minlength="12"
+                       maxlength="72"
+                       placeholder="12文字以上"
+                       required
+                       aria-describedby="passwordHint">
+
+                <p id="passwordHint"
+                   class="auth-field-hint">
+                    12文字以上、72バイト以内で設定してください。
+                </p>
+
+            </div>
+
+            <!-- Password confirmation -->
+            <div class="field">
+
+                <label for="confirmPassword">
+                    パスワード（確認）
+                </label>
+
+                <input id="confirmPassword"
+                       name="confirmPassword"
+                       type="password"
+                       autocomplete="new-password"
+                       maxlength="72"
+                       placeholder="パスワードをもう一度入力"
+                       required>
+
+            </div>
+
+            <button type="submit"
+                    class="btn btn-primary auth-submit">
+
+                アカウントを作成
+
+            </button>
+
+        </form>
+
+        <!-- Return to login -->
+        <div class="auth-switch">
+
+            <p>
+                既にアカウントをお持ちの方
+            </p>
+
+            <a class="auth-link"
+               th:href="@{/login}">
+
+                ログインに戻る
+
+            </a>
+
+        </div>
+
+    </section>
+
+</main>
+
+</body>
+</html>
