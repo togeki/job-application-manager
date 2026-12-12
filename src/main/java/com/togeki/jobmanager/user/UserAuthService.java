@@ -2,7 +2,6 @@ package com.togeki.jobmanager.user;
 
 import java.util.Locale;
 
-import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -45,9 +44,6 @@ public class UserAuthService
                     new UsernameNotFoundException(
                             "Invalid credentials."));
 
-        return User.withUsername(account.getEmail())
-                .password(account.getPasswordHash())
-                .roles(account.getRole())
-                .build();
+        return new LoginUser(account);
     }
 }

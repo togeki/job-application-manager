@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ja" xmlns:th="http://www.thymeleaf.org">
 <body>
@@ -137,6 +136,50 @@
 
     <!-- Account actions -->
     <div class="sidebar-account">
+
+        <!-- Current user information -->
+        <div class="sidebar-user"
+            th:if="${currentUserDisplayName != null}">
+
+            <div class="sidebar-user-avatar">
+
+                <svg viewBox="0 0 24 24"
+                    width="22"
+                    height="22"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true">
+
+                    <circle cx="12" cy="8" r="3.5"/>
+
+                    <path d="M5 21v-2a5 5 0 0 1
+                            5-5h4a5 5 0 0 1 5 5v2"/>
+
+                </svg>
+
+            </div>
+
+            <div class="sidebar-user-info">
+
+                <span class="sidebar-user-name"
+                    th:text="${currentUserDisplayName}">
+
+                    ユーザー
+
+                </span>
+
+                <span class="sidebar-user-status">
+
+                    ログイン中
+
+                </span>
+
+            </div>
+
+        </div>
 
         <form method="post"
             th:action="@{/logout}">
