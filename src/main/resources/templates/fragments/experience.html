@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!-- Selection experience panel -->
+<section class="panel"
+         id="detail-panel-experience"
+         role="tabpanel"
+         aria-labelledby="detail-tab-experience"
+         data-detail-panel="experience"
+         th:fragment="experiencePanel"
+         hidden>
+
+    <!-- Experience sub-tabs -->
+    <div class="experience-tabs"
+         role="tablist"
+         aria-label="選考体験">
+
+        <button type="button"
+                id="experience-tab-private"
+                class="experience-tab"
+                role="tab"
+                aria-selected="true"
+                aria-controls="experience-private"
+                data-experience-tab="private">
+
+            自分の記録
+            <span th:text="${'（' + #lists.size(experiences) + '）'}">
+            </span>
+
+        </button>
+
+        <button type="button"
+                id="experience-tab-community"
+                class="experience-tab"
+                role="tab"
+                aria-selected="false"
+                aria-controls="experience-community"
+                data-experience-tab="community"
+                tabindex="-1">
+
+            みんなの体験
+
+        </button>
+
+    </div>
+
+    <!-- Private experiences -->
+    <div id="experience-private"
+         role="tabpanel"
+         aria-labelledby="experience-tab-private"
+         data-experience-panel="private">
+
+        <div class="flex-between experience-section-header">
+
+            <h2>選考体験の記録</h2>
+
+            <button type="button"
+                    class="btn btn-primary"
+                    id="openExperienceDialog">
+
+                ＋ 新規記録
+
+            </button>
+
+        </div>
+
+        <!-- Empty state -->
+        <div class="application-empty-state"
+             th:if="${#lists.isEmpty(experiences)}">
+
+            <div class="empty-state-icon">
+
+                <svg viewBox="0 0 24 24"
+                     width="30"
+                     height="30"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.5"
+                     stroke-linecap="round"
+                     stroke-linejoin="round"
+                     aria-hidden="true">
+
+                    <path d="M20 11a8 8 0 0 1-8 8H4l2-4
+                             a8 8 0 1 1 14-4Z"/>
+
+                    <path d="M8 10h8M8 14h5"/>
+
+                </svg>
+
+            </div>
+
+            <h2>選考体験を記録しましょう</h2>
+
+            <p>
+                面接で聞かれた質問や選考の感想を記録し、
+                次の選考に活用できます。
+            </p>
+
+        </div>
+
+        <!-- Experience list -->
+        <div class="experience-list">
+
+            <article class="experience-card"
+                     th:each="experience : ${experiences}"
+                     th:attr="
+                        data-experience-id=${experience.id},
+                        data-stage-id=${experience.selectionStageId},
+                        data-title=${experience.title},
+                        data-type=${experience.experienceType},
+                        data-date=${experience.experiencedAt},
+                        data-format=${experience.format},
+                        data-duration=${experience.durationMinutes},
+                        data-edit-action=@{/applications/{appId}/experiences/{expId}(
+                            appId=${jobApplication.id},
+                            expId=${experience.id})}">
+
+                <div class="flex-between">
+
+                    <h3 th:text="${experience.title}">
+                        一次面接
+                    </h3>
+
+                    <span class="experience-visibility">
+
+                        <svg viewBox="0 0 24 24"
+                             width="14"
+                             height="14"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="1.7"
+                             aria-hidden="true">
+
+                            <rect x="5" y="10"
+                                  width="14" height="11"
+                                  rx="2"/>
+
+                            <path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+
+                        </svg>
+
+                        非公開
+
+                    </span>
+
+                </div>
+
+                <!-- Experience summary -->
+                <div class="experience-meta">
+
+                    <span th:if="${experience.experiencedAt != null}"
+                          th:text="${#temporals.format(
+                              experience.experiencedAt,
+                              'yyyy/MM/dd')}">
+                    </span>
+
+                    <span th:text="${experienceTypes.get(
+                              experience.experienceType)}">
+                    </span>
+
+                    <span th:if="${experience.format != null}"
+                          th:text="${experienceFormats.get(
+                              experience.format)}">
+                    </span>
+
+                    <span th:if="${experience.durationMinutes != null}"
+                          th:text="${experience.durationMinutes + '分'}">
+                    </span>
+
+                    <span th:if="${!#lists.isEmpty(experience.questions)}"
+                          th:text="${'質問 ' +
+                              #lists.size(experience.questions) + '件'}">
+                    </span>
+
+                </div>
+
+                <div class="experience-card-actions">
+
+                    <details class="experience-details">
+
+                        <summary>詳細を表示</summary>
+
+                        <div class="experience-detail-body">
+
+                            <div class="experience-detail-section"
+                                 th:if="${experience.selectionStageName != null}">
+
+                                <h4>関連する選考</h4>
+
+                                <p th:text="${experience.selectionStageName}">
+                                </p>
+
+                            </div>
+
+                            <div class="experience-detail-section"
+                                 th:if="${experience.content != null}">
+
+                                <h4>メモ</h4>
+
+                                <p class="experience-text"
+                                   data-experience-content
+                                   th:text="${experience.content}">
+                                </p>
+
+                            </div>
+
+                            <!-- Private question and answer records -->
+                            <div class="experience-detail-section"
+                                 th:if="${!#lists.isEmpty(experience.questions)}">
+
+                                <h4>質問・回答</h4>
+
+                                <div class="experience-question-view"
+                                     data-experience-question
+                                     th:each="item, stat : ${experience.questions}">
+
+                                    <div class="experience-question-title">
+
+                                        <strong th:text="${'Q' +
+                                            stat.count + '.'}">
+                                        </strong>
+
+                                        <span class="experience-text"
+                                              data-question-text
+                                              th:text="${item.question}">
+                                        </span>
+
+                                    </div>
+
+                                    <div class="experience-answer-view"
+                                         th:if="${item.answer != null}">
+
+                                        <span class="muted">回答</span>
+
+                                        <p class="experience-text"
+                                           data-answer-text
+                                           th:text="${item.answer}">
+                                        </p>
+
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+                            <div class="experience-detail-section"
+                                 th:if="${experience.reflection != null}">
+
+                                <h4>振り返り・改善点</h4>
+
+                                <p class="experience-text"
+                                   data-experience-reflection
+                                   th:text="${experience.reflection}">
+                                </p>
+
+                            </div>
+
+                            <p class="muted text-small"
+                               th:if="${experience.content == null
+                                   and experience.reflection == null
+                                   and #lists.isEmpty(experience.questions)}">
+
+                                詳細はまだ記録されていません。
+
+                            </p>
+
+                        </div>
+
+                    </details>
+
+                    <div class="button-group">
+
+                        <button type="button"
+                                class="btn btn-secondary"
+                                data-edit-experience>
+
+                            編集
+
+                        </button>
+
+                        <form method="post"
+                              th:action="@{/applications/{appId}/experiences/{expId}/delete(
+                                  appId=${jobApplication.id},
+                                  expId=${experience.id})}"
+                              onsubmit="return confirm('この選考体験を削除しますか？');">
+
+                            <button type="submit"
+                                    class="btn btn-secondary experience-delete">
+
+                                削除
+
+                            </button>
+
+                        </form>
+
+                    </div>
+
+                </div>
+
+            </article>
+
+        </div>
+
+    </div>
+
+    <!-- Shared experiences: implemented in the next step -->
+    <div id="experience-community"
+         role="tabpanel"
+         aria-labelledby="experience-tab-community"
+         data-experience-panel="community"
+         hidden>
+
+        <div class="application-empty-state">
+
+            <h2>みんなの選考体験</h2>
+
+            <p>
+                他の就活生の選考体験を参考にできます。
+            </p>
+
+            <span class="muted text-small">準備中</span>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+<!-- Create and edit experience dialog -->
+<div th:fragment="experienceDialog">
+
+    <dialog id="experienceDialog"
+            class="modal experience-modal"
+            aria-labelledby="experienceDialogTitle"
+            th:attr="
+                data-open=${experienceDialogOpen},
+                data-detail-target='experience',
+                data-today=${experienceToday}">
+
+        <form method="post"
+              id="experienceForm"
+              th:object="${experienceForm}"
+              th:attr="data-create-action=@{/applications/{id}/experiences(
+                  id=${jobApplication.id})}"
+              th:action="${experienceEditId == null}
+                  ? @{/applications/{id}/experiences(id=${jobApplication.id})}
+                  : @{/applications/{id}/experiences/{expId}(
+                      id=${jobApplication.id},
+                      expId=${experienceEditId})}">
+
+            <div class="modal-header">
+
+                <h2 id="experienceDialogTitle"
+                    th:text="${experienceEditId == null
+                        ? '選考体験を記録'
+                        : '選考体験を編集'}">
+                </h2>
+
+                <button type="button"
+                        class="modal-close"
+                        data-close-experience
+                        aria-label="閉じる">
+                    ×
+                </button>
+
+            </div>
+
+            <div class="modal-body">
+
+                <!-- Server-side validation errors -->
+                <div class="experience-errors"
+                     th:if="${#fields.hasAnyErrors()}">
+
+                    <p class="field-error"
+                       th:each="error : ${#fields.allErrors()}"
+                       th:text="${error}">
+                    </p>
+
+                </div>
+
+                <div class="form-grid">
+
+                    <div class="field">
+
+                        <label for="experienceStage">
+                            関連する選考
+                        </label>
+
+                        <select id="experienceStage"
+                                th:field="*{selectionStageId}">
+
+                            <option value="">
+                                選考を指定しない
+                            </option>
+
+                            <option th:each="stage : ${stages}"
+                                    th:with="linked=${schedulesByStage.get(stage.id)}"
+                                    th:value="${stage.id}"
+                                    th:text="${stage.stageName}"
+                                    th:attr="
+                                        data-stage-date=${#lists.size(linked) == 1
+                                            ? #temporals.format(
+                                                linked[0].startAt,
+                                                'yyyy-MM-dd')
+                                            : ''},
+                                        data-stage-type=${#lists.size(linked) == 1
+                                            ? linked[0].eventType
+                                            : ''}">
+                            </option>
+
+                        </select>
+
+                    </div>
+
+                    <div class="field">
+
+                        <label for="experienceDate">
+                            実施日
+                        </label>
+
+                        <input type="date"
+                               id="experienceDate"
+                               th:field="*{experiencedAt}">
+
+                    </div>
+
+                </div>
+
+                <div class="field">
+
+                    <label for="experienceTitle">タイトル</label>
+
+                    <input type="text"
+                           id="experienceTitle"
+                           th:field="*{title}"
+                           maxlength="200"
+                           placeholder="例：一次面接">
+
+                    <p class="muted text-small">
+                        選考を指定するとタイトルを自動入力します。
+                    </p>
+
+                </div>
+
+                <!-- Structured questions -->
+                <div class="experience-form-section">
+
+                    <div class="flex-between">
+
+                        <h3>質問内容</h3>
+
+                        <button type="button"
+                                class="btn btn-secondary"
+                                id="toggleBulkQuestions">
+
+                            一括入力
+
+                        </button>
+
+                    </div>
+
+                    <div id="bulkQuestionArea"
+                         class="experience-bulk-area"
+                         hidden>
+
+                        <div class="field">
+
+                            <label for="bulkQuestions">
+                                1行に1つの質問を入力
+                            </label>
+
+                            <textarea id="bulkQuestions"
+                                      rows="5"
+                                      maxlength="100000"
+                                      placeholder="来日理由&#10;志望動機&#10;開発経験">
+                            </textarea>
+
+                        </div>
+
+                        <button type="button"
+                                class="btn btn-secondary"
+                                id="applyBulkQuestions">
+
+                            質問に追加する
+
+                        </button>
+
+                    </div>
+
+                    <div id="experienceQuestionRows">
+
+                        <!-- Restore previously submitted question rows -->
+                        <div class="experience-question-row"
+                             th:each="item, stat : *{questions}">
+
+                            <div class="experience-question-input">
+
+                                <span class="question-number"
+                                      th:text="${'Q' + stat.count}">
+                                </span>
+
+                                <div class="field">
+
+                                    <textarea
+                                        data-question-input
+                                        rows="1"
+                                        maxlength="2000"
+                                        placeholder="質問を入力"
+                                        th:field="*{questions[__${stat.index}__].question}">
+                                    </textarea>
+
+                                </div>
+
+                                <button type="button"
+                                        class="icon-button"
+                                        data-remove-question
+                                        aria-label="質問を削除">
+
+                                    ×
+
+                                </button>
+
+                            </div>
+
+                            <button type="button"
+                                    class="experience-answer-toggle"
+                                    data-toggle-answer
+                                    th:hidden="${item.answer != null
+                                        and !item.answer.isBlank()}">
+
+                                ＋ 回答を記録
+
+                            </button>
+
+                            <div class="field experience-answer-input"
+                                 data-answer-area
+                                 th:hidden="${item.answer == null
+                                     or item.answer.isBlank()}">
+
+                                <textarea
+                                    data-answer-input
+                                    rows="2"
+                                    maxlength="4000"
+                                    placeholder="実際に回答した内容"
+                                    th:field="*{questions[__${stat.index}__].answer}">
+                                </textarea>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                    <button type="button"
+                            class="btn btn-secondary experience-add-question"
+                            id="addExperienceQuestion">
+
+                        ＋ 質問を追加
+
+                    </button>
+
+                    <p id="experienceQuestionHint"
+                       class="field-error"
+                       role="status"
+                       hidden>
+                    </p>
+
+                </div>
+
+                <!-- Free-form notes -->
+                <div class="field">
+
+                    <label for="experienceContent">
+                        メモ（任意）
+                    </label>
+
+                    <textarea id="experienceContent"
+                              th:field="*{content}"
+                              maxlength="10000"
+                              rows="3"
+                              placeholder="選考の流れ、印象、気になったことなど">
+                    </textarea>
+
+                </div>
+
+                <!-- Optional detailed fields -->
+                <details class="experience-advanced"
+                         id="experienceAdvanced">
+
+                    <summary>詳細情報・振り返り（任意）</summary>
+
+                    <div class="experience-advanced-body">
+
+                        <div class="field">
+
+                            <label for="experienceType">
+                                選考種別
+                            </label>
+
+                            <select id="experienceType"
+                                    th:field="*{experienceType}">
+
+                                <option th:each="entry : ${experienceTypes}"
+                                        th:value="${entry.key}"
+                                        th:text="${entry.value}">
+                                </option>
+
+                            </select>
+
+                        </div>
+
+                        <div class="form-grid">
+
+                            <div class="field">
+
+                                <label for="experienceFormat">
+                                    実施形式
+                                </label>
+
+                                <select id="experienceFormat"
+                                        th:field="*{format}">
+
+                                    <option value="">未選択</option>
+
+                                    <option th:each="entry : ${experienceFormats}"
+                                            th:value="${entry.key}"
+                                            th:text="${entry.value}">
+                                    </option>
+
+                                </select>
+
+                            </div>
+
+                            <div class="field">
+
+                                <label for="experienceDuration">
+                                    所要時間（分）
+                                </label>
+
+                                <input type="number"
+                                       id="experienceDuration"
+                                       th:field="*{durationMinutes}"
+                                       min="1"
+                                       max="1440"
+                                       placeholder="例：30">
+
+                            </div>
+
+                        </div>
+
+                        <div class="field">
+
+                            <label for="experienceReflection">
+                                振り返り・改善点
+                            </label>
+
+                            <textarea id="experienceReflection"
+                                      th:field="*{reflection}"
+                                      rows="3"
+                                      maxlength="10000"
+                                      placeholder="反省点や次回に向けた準備">
+                            </textarea>
+
+                        </div>
+
+                    </div>
+
+                </details>
+
+                <p class="form-hint">
+                    記録は非公開で保存されます。
+                </p>
+
+            </div>
+
+            <div class="modal-footer">
+
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-close-experience>
+
+                    キャンセル
+
+                </button>
+
+                <button type="submit"
+                        class="btn btn-primary">
+
+                    保存する
+
+                </button>
+
+            </div>
+
+        </form>
+
+    </dialog>
+
+    <!-- Template used by JavaScript to add question rows -->
+    <template id="experienceQuestionTemplate">
+
+        <div class="experience-question-row">
+
+            <div class="experience-question-input">
+
+                <span class="question-number">Q1</span>
+
+                <div class="field">
+
+                    <textarea data-question-input
+                              rows="1"
+                              maxlength="2000"
+                              placeholder="質問を入力">
+                    </textarea>
+
+                </div>
+
+                <button type="button"
+                        class="icon-button"
+                        data-remove-question
+                        aria-label="質問を削除">
+
+                    ×
+
+                </button>
+
+            </div>
+
+            <button type="button"
+                    class="experience-answer-toggle"
+                    data-toggle-answer>
+
+                ＋ 回答を記録
+
+            </button>
+
+            <div class="field experience-answer-input"
+                 data-answer-area
+                 hidden>
+
+                <textarea data-answer-input
+                          rows="2"
+                          maxlength="4000"
+                          placeholder="実際に回答した内容">
+                </textarea>
+
+            </div>
+
+        </div>
+
+    </template>
+
+</div>
+
+</body>
+</html>

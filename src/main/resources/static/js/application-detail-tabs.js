@@ -144,7 +144,10 @@
 
     if (validationDialog) {
 
-        activateTab("selection");
+        activateTab(
+            validationDialog.dataset.detailTarget
+                || "selection"
+        );
 
     } else {
 

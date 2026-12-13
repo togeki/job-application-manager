@@ -609,6 +609,14 @@
                                         日程を追加
                                     </button>
 
+                                    <button type="button"
+                                            class="menu-action"
+                                            data-record-experience>
+
+                                        体験を記録
+
+                                    </button>
+
                                     <div class="menu-divider"></div>
 
                                     <form method="post"
@@ -1186,49 +1194,7 @@
             </div><!-- End of selection tab panel -->
 
             <!-- Selection experience tab -->
-            <section class="panel"
-                    id="detail-panel-experience"
-                    role="tabpanel"
-                    aria-labelledby="detail-tab-experience"
-                    data-detail-panel="experience"
-                    hidden>
-
-                <div class="application-empty-state">
-
-                    <div class="empty-state-icon">
-
-                        <svg viewBox="0 0 24 24"
-                            width="30"
-                            height="30"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.5"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true">
-
-                            <path d="M20 11a8 8 0 0 1-8 8H4l2-4
-                                    a8 8 0 1 1 14-4Z"/>
-
-                            <path d="M8 10h8M8 14h5"/>
-
-                        </svg>
-
-                    </div>
-
-                    <h2>選考体験</h2>
-
-                    <p>
-                        面接や適性検査の体験を記録し、
-                        今後の選考対策に活用できます。
-                    </p>
-
-                    <span class="muted text-small">
-                        準備中
-                    </span>
-
-                </div>
-
+            <section th:replace="~{fragments/experience :: experiencePanel}">
             </section>
 
             <!-- Notes tab -->
@@ -1341,9 +1307,14 @@
 <div th:replace="~{fragments/todo :: todoDialog}">
 </div>
 
+<!-- Experience dialog -->
+<div th:replace="~{fragments/experience :: experienceDialog}">
+</div>
+
 <script th:src="@{/js/activity-order.js}"></script>
 
 <script th:src="@{/js/application-detail-tabs.js}"></script>
+<script th:src="@{/js/experience.js}"></script>
 
 <script>
 

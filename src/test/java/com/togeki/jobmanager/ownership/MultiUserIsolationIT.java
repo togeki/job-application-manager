@@ -40,6 +40,17 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.togeki.jobmanager.experience.ExperienceForm;
+import com.togeki.jobmanager.experience.ExperienceQuestionForm;
+import com.togeki.jobmanager.experience.ExperienceService;
+import com.togeki.jobmanager.user.LoginUser;
+
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
 @SpringBootTest(
     classes = JobApplicationManagerApplication.class,
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -94,6 +105,12 @@ class MultiUserIsolationIT {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+    
+    @Autowired
+    private ExperienceService experienceService;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private AccountData accountA;
     private AccountData accountB;
@@ -132,6 +149,14 @@ class MultiUserIsolationIT {
         assertEquals(
                 0L,
                 countRows("applications"));
+        
+        assertEquals(
+                0L,
+                countRows("experiences"));
+
+        assertEquals(
+                0L,
+                countRows("experience_questions"));
 
         // Account A is created by the existing UserInitializer
         AppUser userA = userRepository
@@ -466,7 +491,9 @@ class MultiUserIsolationIT {
                 "applications",
                 "selection_stages",
                 "schedules",
-                "todos").contains(table)) {
+                "todos",
+                "experiences",
+                "experience_questions").contains(table)) {
 
             throw new IllegalArgumentException(
                     "Unsupported table.");
@@ -488,7 +515,9 @@ class MultiUserIsolationIT {
                 "applications",
                 "selection_stages",
                 "schedules",
-                "todos")) {
+                "todos",
+                "experiences",
+                "experience_questions")) {
 
             result.put(
                     table,
@@ -1108,4 +1137,946 @@ class MultiUserIsolationIT {
                 userRepository.existsByEmail(
                         "blocked@example.test"));
     }
+
+    // Test 10: create, read, update and delete a private experience
+    @Test
+    void managesPrivateExperienceLifecycle()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        Long experienceId =
+                createPrivateExperience(
+                        client,
+                        accountA,
+                        "EXPERIENCE_CRUD");
+
+        String path =
+                experiencePath(accountA)
+                + "/" + experienceId;
+
+        // Verify the stored application and stage associations
+        assertEquals(
+                accountA.appId(),
+                jdbc.queryForObject("""
+                        SELECT application_id
+                        FROM experiences
+                        WHERE id = ?
+                        """,
+                        Long.class,
+                        experienceId));
+
+        assertEquals(
+                accountA.stageId(),
+                jdbc.queryForObject("""
+                        SELECT selection_stage_id
+                        FROM experiences
+                        WHERE id = ?
+                        """,
+                        Long.class,
+                        experienceId));
+
+        // Verify that private content is rendered for the owner
+        HttpResponse<String> page =
+                get(client, applicationPath(accountA));
+
+        assertStatus(200, page);
+
+        assertTrue(
+                page.body().contains(
+                        "EXPERIENCE_CRUD-TITLE"));
+
+        assertTrue(
+                page.body().contains(
+                        "EXPERIENCE_CRUD-ANSWER"));
+
+        assertTrue(
+                page.body().contains(
+                        "EXPERIENCE_CRUD-REFLECTION"));
+
+        assertEquals(
+                List.of("EXPERIENCE_CRUD-QUESTION"),
+                storedQuestions(experienceId));
+
+        // Replace questions, including an empty input row
+        String token =
+                csrf(client, applicationPath(accountA));
+
+        HttpResponse<String> update = post(
+                client,
+                path,
+                Map.of(
+                    "title", "EXPERIENCE_UPDATED",
+
+                    "selectionStageId",
+                    accountA.stageId().toString(),
+
+                    "experienceType", "INTERVIEW",
+                    "durationMinutes", "25",
+
+                    "questions[0].question", "新しい質問1",
+                    "questions[0].answer", "新しい回答1",
+
+                    "questions[1].question", "",
+                    "questions[1].answer", "",
+
+                    "questions[2].question", "新しい質問2"),
+                token);
+
+        assertExperienceRedirect(accountA, update);
+
+        assertEquals(
+                "EXPERIENCE_UPDATED",
+                jdbc.queryForObject("""
+                        SELECT title
+                        FROM experiences
+                        WHERE id = ?
+                        """,
+                        String.class,
+                        experienceId));
+
+        assertEquals(
+                List.of("新しい質問1", "新しい質問2"),
+                storedQuestions(experienceId));
+
+        // Verify question order after replacement
+        assertEquals(
+                List.of(10, 20),
+                jdbc.queryForList("""
+                        SELECT sort_order
+                        FROM experience_questions
+                        WHERE experience_id = ?
+                        ORDER BY sort_order
+                        """,
+                        Integer.class,
+                        experienceId));
+
+        // The second question has no answer
+        assertNull(
+                jdbc.queryForObject("""
+                        SELECT answer
+                        FROM experience_questions
+                        WHERE experience_id = ?
+                          AND sort_order = 20
+                        """,
+                        String.class,
+                        experienceId));
+
+        // Delete the experience and all associated questions
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    path + "/delete",
+                    Map.of(),
+                    token));
+
+        assertEquals(
+                0L,
+                jdbc.queryForObject("""
+                        SELECT COUNT(*)
+                        FROM experiences
+                        WHERE id = ?
+                        """,
+                        Long.class,
+                        experienceId));
+
+        assertEquals(
+                0L,
+                jdbc.queryForObject("""
+                        SELECT COUNT(*)
+                        FROM experience_questions
+                        WHERE experience_id = ?
+                        """,
+                        Long.class,
+                        experienceId));
+
+        page = get(
+                client,
+                applicationPath(accountA));
+
+        assertStatus(200, page);
+
+        assertFalse(
+                page.body().contains(
+                        "EXPERIENCE_UPDATED"));
+    }
+
+    // Test 11: isolate private experiences between accounts
+    @Test
+    void isolatesPrivateExperiences()
+            throws Exception {
+
+        HttpClient clientA =
+                login(EMAIL_A, PASSWORD_A);
+
+        HttpClient clientB =
+                login(EMAIL_B, PASSWORD_B);
+
+        Long experienceA =
+                createPrivateExperience(
+                        clientA,
+                        accountA,
+                        "PRIVATE_EXPERIENCE_A");
+
+        Long experienceB =
+                createPrivateExperience(
+                        clientB,
+                        accountB,
+                        "PRIVATE_EXPERIENCE_B");
+
+        // Private records must not appear in another user's HTML
+        assertPageIsolation(
+                clientA,
+                applicationPath(accountA),
+                "PRIVATE_EXPERIENCE_A",
+                "PRIVATE_EXPERIENCE_B");
+
+        assertPageIsolation(
+                clientB,
+                applicationPath(accountB),
+                "PRIVATE_EXPERIENCE_B",
+                "PRIVATE_EXPERIENCE_A");
+
+        assertStatus(
+                404,
+                get(clientA, applicationPath(accountB)));
+
+        assertStatus(
+                404,
+                get(clientB, applicationPath(accountA)));
+
+        var before = snapshot();
+
+        // Attempt unauthorized writes in both directions
+        rejectForeignExperienceWrites(
+                clientA,
+                accountA,
+                accountB,
+                experienceB);
+
+        rejectForeignExperienceWrites(
+                clientB,
+                accountB,
+                accountA,
+                experienceA);
+
+        assertEquals(
+                before,
+                snapshot(),
+                "Unauthorized requests changed private data.");
+    }
+
+    // Test 12: reject invalid selection stage associations
+    @Test
+    void rejectsInvalidExperienceStageAssociations()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        Long experienceId =
+                createPrivateExperience(
+                        client,
+                        accountA,
+                        "EXPERIENCE_ASSOCIATION");
+
+        // Create another application owned by the same user
+        jdbc.update("""
+                INSERT INTO applications
+                    (user_id, company_id,
+                     position_name, status)
+                VALUES (?, ?, ?, 'SCREENING')
+                """,
+                accountA.userId(),
+                accountA.companyId(),
+                "EXPERIENCE_OTHER_APPLICATION");
+
+        Long otherApplicationId =
+                jdbc.queryForObject("""
+                        SELECT id
+                        FROM applications
+                        WHERE user_id = ?
+                          AND position_name = ?
+                        """,
+                        Long.class,
+                        accountA.userId(),
+                        "EXPERIENCE_OTHER_APPLICATION");
+
+        jdbc.update("""
+                INSERT INTO selection_stages
+                    (application_id, stage_name,
+                     sort_order, status)
+                VALUES (?, ?, 10, 'PENDING')
+                """,
+                otherApplicationId,
+                "EXPERIENCE_OTHER_STAGE");
+
+        Long otherStageId =
+                jdbc.queryForObject("""
+                        SELECT id
+                        FROM selection_stages
+                        WHERE application_id = ?
+                        """,
+                        Long.class,
+                        otherApplicationId);
+
+        String token =
+                csrf(client, applicationPath(accountA));
+
+        var before = snapshot();
+
+        String createPath =
+                experiencePath(accountA);
+
+        String updatePath =
+                createPath + "/" + experienceId;
+
+        for (Long invalidStageId : List.of(
+                accountB.stageId(),
+                otherStageId)) {
+
+            Map<String, String> fields = Map.of(
+                    "title", "INVALID_STAGE_EXPERIENCE",
+                    "experienceType", "INTERVIEW",
+                    "selectionStageId",
+                    invalidStageId.toString());
+
+            // Reject invalid associations during creation
+            assertExperienceRedirect(
+                    accountA,
+                    post(
+                        client,
+                        createPath,
+                        fields,
+                        token));
+
+            assertEquals(before, snapshot());
+
+            HttpResponse<String> createError =
+                    get(
+                        client,
+                        applicationPath(accountA));
+
+            assertStatus(200, createError);
+
+            assertTrue(
+                    createError.body().contains(
+                        "選択した選考ステップが正しくありません。"));
+
+            // Reject invalid associations during updates
+            assertExperienceRedirect(
+                    accountA,
+                    post(
+                        client,
+                        updatePath,
+                        fields,
+                        token));
+
+            assertEquals(before, snapshot());
+
+            HttpResponse<String> updateError =
+                    get(
+                        client,
+                        applicationPath(accountA));
+
+            assertStatus(200, updateError);
+
+            assertTrue(
+                    updateError.body().contains(
+                        "選択した選考ステップが正しくありません。"));
+        }
+
+        // Remove the temporary fixture after verification
+        jdbc.update("""
+                DELETE FROM selection_stages
+                WHERE id = ?
+                """,
+                otherStageId);
+
+        jdbc.update("""
+                DELETE FROM applications
+                WHERE id = ?
+                """,
+                otherApplicationId);
+    }
+
+    // Test 13: validate experience forms and restrict field binding
+    @Test
+    void validatesExperienceForms()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        String path =
+                experiencePath(accountA);
+
+        String token =
+                csrf(client, applicationPath(accountA));
+
+        var before = snapshot();
+
+        // Reject a missing title without a related stage
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    path,
+                    Map.of(
+                        "content",
+                        "MISSING_TITLE_MARKER"),
+                    token));
+
+        assertEquals(before, snapshot());
+
+        HttpResponse<String> errorPage =
+                get(client, applicationPath(accountA));
+
+        assertStatus(200, errorPage);
+
+        assertTrue(
+                errorPage.body().contains(
+                        "タイトルを入力してください。"));
+
+        // Submitted input must survive the validation redirect
+        assertTrue(
+                errorPage.body().contains(
+                        "MISSING_TITLE_MARKER"));
+
+        // Reject an answer without a corresponding question
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    path,
+                    Map.of(
+                        "title", "INVALID_ANSWER",
+                        "questions[0].answer",
+                        "Answer without a question"),
+                    token));
+
+        assertEquals(before, snapshot());
+
+        // Reject an invalid duration
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    path,
+                    Map.of(
+                        "title", "INVALID_DURATION",
+                        "durationMinutes", "0"),
+                    token));
+
+        assertEquals(before, snapshot());
+
+        // Reject an unsupported experience type
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    path,
+                    Map.of(
+                        "title", "INVALID_TYPE",
+                        "experienceType", "INVALID"),
+                    token));
+
+        assertEquals(before, snapshot());
+
+        // Reject an excessively long question
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    path,
+                    Map.of(
+                        "title", "INVALID_QUESTION_LENGTH",
+                        "questions[0].question",
+                        "x".repeat(2001)),
+                    token));
+
+        assertEquals(before, snapshot());
+
+        // Submit additional fields that must not be bound
+        Map<String, String> injected =
+                new LinkedHashMap<>();
+
+        injected.put(
+                "title",
+                "EXPERIENCE_BINDING_TEST");
+
+        injected.put(
+                "experienceType",
+                "INTERVIEW");
+
+        injected.put(
+                "applicationId",
+                accountB.appId().toString());
+
+        injected.put(
+                "userId",
+                accountB.userId().toString());
+
+        injected.put(
+                "isPublic",
+                "true");
+
+        injected.put(
+                "questions[0].id",
+                "999999");
+
+        injected.put(
+                "questions[0].question",
+                "<script>PRIVATE_XSS_MARKER</script>");
+
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    path,
+                    injected,
+                    token));
+
+        Long experienceId =
+                jdbc.queryForObject("""
+                        SELECT id
+                        FROM experiences
+                        WHERE application_id = ?
+                          AND title = ?
+                        """,
+                        Long.class,
+                        accountA.appId(),
+                        "EXPERIENCE_BINDING_TEST");
+
+        // The injected application ID must be ignored
+        assertEquals(
+                0L,
+                jdbc.queryForObject("""
+                        SELECT COUNT(*)
+                        FROM experiences
+                        WHERE application_id = ?
+                          AND title = ?
+                        """,
+                        Long.class,
+                        accountB.appId(),
+                        "EXPERIENCE_BINDING_TEST"));
+
+        // The injected question ID must not be used
+        assertNotEquals(
+                999999L,
+                jdbc.queryForObject("""
+                        SELECT id
+                        FROM experience_questions
+                        WHERE experience_id = ?
+                        """,
+                        Long.class,
+                        experienceId));
+
+        // User text must be escaped in the rendered HTML
+        HttpResponse<String> page =
+                get(client, applicationPath(accountA));
+
+        assertStatus(200, page);
+
+        assertTrue(
+                page.body().contains(
+                        "PRIVATE_XSS_MARKER"));
+
+        assertFalse(
+                page.body().contains(
+                        "<script>PRIVATE_XSS_MARKER</script>"));
+    }
+
+    // Test 14: require CSRF tokens for all experience writes
+    @Test
+    void protectsExperienceWritesWithCsrf()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        Long experienceId =
+                createPrivateExperience(
+                        client,
+                        accountA,
+                        "EXPERIENCE_CSRF");
+
+        String createPath =
+                experiencePath(accountA);
+
+        String updatePath =
+                createPath + "/" + experienceId;
+
+        String deletePath =
+                updatePath + "/delete";
+
+        Map<String, String> fields = Map.of(
+                "title", "CSRF_FORBIDDEN_EXPERIENCE",
+                "experienceType", "INTERVIEW");
+
+        var before = snapshot();
+
+        // Reject writes without CSRF tokens
+        assertStatus(
+                403,
+                post(
+                    client,
+                    createPath,
+                    fields,
+                    null));
+
+        assertStatus(
+                403,
+                post(
+                    client,
+                    updatePath,
+                    fields,
+                    null));
+
+        assertStatus(
+                403,
+                post(
+                    client,
+                    deletePath,
+                    Map.of(),
+                    null));
+
+        // Reject writes with invalid CSRF tokens
+        assertStatus(
+                403,
+                post(
+                    client,
+                    createPath,
+                    fields,
+                    "invalid-csrf-token"));
+
+        assertStatus(
+                403,
+                post(
+                    client,
+                    updatePath,
+                    fields,
+                    "invalid-csrf-token"));
+
+        assertStatus(
+                403,
+                post(
+                    client,
+                    deletePath,
+                    Map.of(),
+                    "invalid-csrf-token"));
+
+        assertEquals(
+                before,
+                snapshot(),
+                "Invalid CSRF requests changed experience data.");
+
+        // Confirm that a valid CSRF token allows the owner to update
+        String token =
+                csrf(client, applicationPath(accountA));
+
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    updatePath,
+                    Map.of(
+                        "title", "EXPERIENCE_CSRF_UPDATED",
+                        "experienceType", "INTERVIEW"),
+                    token));
+
+        assertEquals(
+                "EXPERIENCE_CSRF_UPDATED",
+                jdbc.queryForObject("""
+                        SELECT title
+                        FROM experiences
+                        WHERE id = ?
+                        """,
+                        String.class,
+                        experienceId));
+    }
+
+    // Test 15: roll back experience and question changes together
+    @Test
+    void rollsBackExperienceChangesOnDatabaseFailure()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        Long experienceId =
+                createPrivateExperience(
+                        client,
+                        accountA,
+                        "EXPERIENCE_ROLLBACK");
+
+        var before = snapshot();
+
+        // Use the real account principal for a direct service test
+        AppUser account =
+                userRepository.findByEmail(EMAIL_A)
+                        .orElseThrow();
+
+        LoginUser principal =
+                new LoginUser(account);
+
+        var previousContext =
+                SecurityContextHolder.getContext();
+
+        var testContext =
+                SecurityContextHolder.createEmptyContext();
+
+        testContext.setAuthentication(
+                UsernamePasswordAuthenticationToken
+                        .authenticated(
+                            principal,
+                            null,
+                            principal.getAuthorities()));
+
+        SecurityContextHolder.setContext(testContext);
+
+        try {
+
+            TransactionTemplate transaction =
+                    new TransactionTemplate(
+                            transactionManager);
+
+            assertThrows(
+                DataIntegrityViolationException.class,
+                () -> transaction.executeWithoutResult(
+                    status -> {
+
+                        // Insert a new experience and its question
+                        experienceService.create(
+                            accountA.appId(),
+                            experienceForm(
+                                "ROLLBACK_NEW_EXPERIENCE",
+                                "ROLLBACK_NEW_QUESTION"));
+
+                        // Update an existing experience and replace
+                        // its question list inside the same transaction
+                        experienceService.update(
+                            accountA.appId(),
+                            experienceId,
+                            experienceForm(
+                                "ROLLBACK_UPDATED_EXPERIENCE",
+                                "ROLLBACK_UPDATED_QUESTION"));
+
+                        // Verify the updated question is visible
+                        // inside the active transaction
+                        assertEquals(
+                            List.of(
+                                "ROLLBACK_UPDATED_QUESTION"),
+                            storedQuestions(experienceId));
+
+                        // Trigger the unique question order constraint
+                        jdbc.update("""
+                            INSERT INTO experience_questions
+                                (experience_id, question, sort_order)
+                            VALUES (?, ?, 10)
+                            """,
+                            experienceId,
+                            "DUPLICATE_QUESTION_ORDER");
+                    }));
+
+        } finally {
+
+            // Restore the original security context
+            SecurityContextHolder.setContext(
+                    previousContext);
+        }
+
+        // All changes must be rolled back
+        assertEquals(
+                before,
+                snapshot(),
+                "Experience changes were not rolled back.");
+
+        assertEquals(
+                List.of(
+                    "EXPERIENCE_ROLLBACK-QUESTION"),
+                storedQuestions(experienceId));
+    }
+
+    // Reject foreign experience IDs and application IDs
+    private void rejectForeignExperienceWrites(
+            HttpClient client,
+            AccountData own,
+            AccountData foreign,
+            Long foreignExperienceId)
+            throws Exception {
+
+        String token =
+                csrf(client, applicationPath(own));
+
+        Map<String, String> fields = Map.of(
+                "title", "FORBIDDEN_EXPERIENCE",
+                "experienceType", "INTERVIEW",
+                "questions[0].question",
+                "FORBIDDEN_QUESTION");
+
+        String foreignPath =
+                experiencePath(foreign)
+                + "/" + foreignExperienceId;
+
+        // Try creating a record inside a foreign application
+        assertStatus(
+                404,
+                post(
+                    client,
+                    experiencePath(foreign),
+                    fields,
+                    token));
+
+        // Try editing a record in a foreign application
+        assertStatus(
+                404,
+                post(
+                    client,
+                    foreignPath,
+                    fields,
+                    token));
+
+        // Try deleting a record in a foreign application
+        assertStatus(
+                404,
+                post(
+                    client,
+                    foreignPath + "/delete",
+                    Map.of(),
+                    token));
+
+        // Combine an owned application with a foreign experience ID
+        String mixedPath =
+                experiencePath(own)
+                + "/" + foreignExperienceId;
+
+        assertStatus(
+                404,
+                post(
+                    client,
+                    mixedPath,
+                    fields,
+                    token));
+
+        assertStatus(
+                404,
+                post(
+                    client,
+                    mixedPath + "/delete",
+                    Map.of(),
+                    token));
+    }
+
+    // Build an application detail path
+    private String applicationPath(AccountData account) {
+
+        return "/applications/" + account.appId();
+    }
+
+    // Build an experience collection path
+    private String experiencePath(AccountData account) {
+
+        return applicationPath(account) + "/experiences";
+    }
+
+    // Verify redirects back to the experience tab
+    private void assertExperienceRedirect(
+            AccountData account,
+            HttpResponse<String> response) {
+
+        assertStatus(302, response);
+
+        assertTrue(
+                response.headers()
+                        .firstValue("Location")
+                        .orElse("")
+                        .endsWith(
+                            applicationPath(account)
+                            + "#experience"));
+    }
+
+    // Create a private experience through the real HTTP endpoint
+    private Long createPrivateExperience(
+            HttpClient client,
+            AccountData account,
+            String marker) throws Exception {
+
+        String token =
+                csrf(client, applicationPath(account));
+
+        HttpResponse<String> response = post(
+                client,
+                experiencePath(account),
+                Map.of(
+                    "selectionStageId",
+                    account.stageId().toString(),
+
+                    "title", marker + "-TITLE",
+                    "experienceType", "INTERVIEW",
+                    "experiencedAt", eventDate.toString(),
+                    "format", "ONLINE",
+                    "durationMinutes", "30",
+
+                    "content", marker + "-CONTENT",
+                    "reflection", marker + "-REFLECTION",
+
+                    "questions[0].question",
+                    marker + "-QUESTION",
+
+                    "questions[0].answer",
+                    marker + "-ANSWER"),
+                token);
+
+        assertExperienceRedirect(account, response);
+
+        return jdbc.queryForObject("""
+                SELECT id
+                FROM experiences
+                WHERE application_id = ?
+                  AND title = ?
+                """,
+                Long.class,
+                account.appId(),
+                marker + "-TITLE");
+    }
+
+    // Read stored questions in their display order
+    private List<String> storedQuestions(
+            Long experienceId) {
+
+        return jdbc.queryForList("""
+                SELECT question
+                FROM experience_questions
+                WHERE experience_id = ?
+                ORDER BY sort_order, id
+                """,
+                String.class,
+                experienceId);
+    }
+
+    // Create an experience form for transaction tests
+    private ExperienceForm experienceForm(
+            String title,
+            String questionText) {
+
+        ExperienceForm form =
+                new ExperienceForm();
+
+        form.setTitle(title);
+        form.setExperienceType("INTERVIEW");
+
+        ExperienceQuestionForm question =
+                new ExperienceQuestionForm();
+
+        question.setQuestion(questionText);
+        question.setAnswer("Synthetic answer");
+
+        form.setQuestions(List.of(question));
+
+        return form;
+    }
+
 }

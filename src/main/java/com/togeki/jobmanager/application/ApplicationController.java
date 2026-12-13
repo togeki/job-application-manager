@@ -44,6 +44,11 @@ import com.togeki.jobmanager.company.Company;
 import java.util.HashSet;
 import java.util.Set;
 
+import java.time.LocalDate;
+
+import com.togeki.jobmanager.experience.ExperienceForm;
+import com.togeki.jobmanager.experience.ExperienceService;
+
 @Controller
 @RequestMapping("/applications")
 public class ApplicationController {
@@ -57,6 +62,7 @@ public class ApplicationController {
     private final ApplicationRegistrationService registrationService;
     private final TodoService todoService;
     private final ApplicationOverviewService overviewService;
+    private final ExperienceService experienceService;
 
     public ApplicationController(
             ApplicationService applicationService,
@@ -67,7 +73,8 @@ public class ApplicationController {
             SelectionPlanningService planningService,
             ApplicationRegistrationService registrationService,
             TodoService todoService,
-            ApplicationOverviewService overviewService) {
+            ApplicationOverviewService overviewService,
+            ExperienceService experienceService) {
 
         this.applicationService = applicationService;
         this.companyService = companyService;
@@ -78,6 +85,7 @@ public class ApplicationController {
         this.registrationService = registrationService;
         this.todoService = todoService;
         this.overviewService = overviewService;
+        this.experienceService = experienceService;
     }
     
     // Application list with search and status filters
@@ -417,6 +425,50 @@ public class ApplicationController {
                     "todoForm",
                     new TodoForm());
         }
+        
+        // Load private selection experiences
+        model.addAttribute(
+                "experiences",
+                experienceService.findByApplicationId(id));
+
+        if (!model.containsAttribute("experienceForm")) {
+
+            model.addAttribute(
+                    "experienceForm",
+                    new ExperienceForm());
+        }
+
+        model.addAttribute(
+                "experienceToday",
+                LocalDate.now(ZoneId.of("Asia/Tokyo")));
+
+        Map<String, String> experienceTypes =
+                new LinkedHashMap<>();
+
+        experienceTypes.put("INTERVIEW", "面接");
+        experienceTypes.put("EXAM", "試験・適性検査");
+        experienceTypes.put("BRIEFING", "会社説明会");
+        experienceTypes.put("DOCUMENT", "書類選考");
+        experienceTypes.put(
+                "GROUP_DISCUSSION",
+                "グループディスカッション");
+        experienceTypes.put("OTHER", "その他");
+
+        model.addAttribute(
+                "experienceTypes",
+                experienceTypes);
+
+        Map<String, String> experienceFormats =
+                new LinkedHashMap<>();
+
+        experienceFormats.put("ONLINE", "オンライン");
+        experienceFormats.put("ONSITE", "対面");
+        experienceFormats.put("WEB_TEST", "Web受検");
+        experienceFormats.put("OTHER", "その他");
+
+        model.addAttribute(
+                "experienceFormats",
+                experienceFormats);
 
         return "applications/detail";
     }
