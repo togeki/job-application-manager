@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<div th:fragment="experiencePostDialogs">
+
+    <!-- Sharing editor -->
+    <dialog id="experienceShareEditor"
+            class="modal experience-share-modal"
+            aria-labelledby="shareEditorTitle"
+            data-share-dialog
+            data-detail-target="experience"
+            data-open="true"
+            th:if="${shareForm != null
+                and shareExperienceId != null}">
+
+        <form method="post"
+              id="experienceShareForm"
+              th:object="${shareForm}"
+              th:action="@{/applications/{appId}/experiences/{expId}/share/preview(
+                  appId=${jobApplication.id},
+                  expId=${shareExperienceId})}">
+
+            <div class="modal-header">
+
+                <h2 id="shareEditorTitle"
+                    th:text="${publishedExperienceIds.contains(shareExperienceId)}
+                        ? '共有内容を編集'
+                        : '匿名で共有'">
+                </h2>
+
+                <button type="button"
+                        class="modal-close"
+                        data-close-share-editor
+                        aria-label="閉じる">
+                    ×
+                </button>
+
+            </div>
+
+            <div class="modal-body">
+
+                <div class="share-privacy-notice">
+
+                    <strong>共有する内容を選択してください。</strong>
+
+                    <p>
+                        自分の回答や振り返りは自動的には共有されません。
+                        共有内容は元の記録とは別に保存されます。
+                    </p>
+
+                    <p>
+                        氏名、学校名、連絡先、面接官の個人情報、
+                        企業の機密情報などは含めないでください。
+                    </p>
+
+                </div>
+
+                <!-- Validation errors -->
+                <div class="experience-errors"
+                     th:if="${#fields.hasAnyErrors()}">
+
+                    <p class="field-error"
+                       th:each="error : ${#fields.allErrors()}"
+                       th:text="${error}">
+                    </p>
+
+                </div>
+
+                <p class="field-error"
+                   th:if="${shareError != null}"
+                   th:text="${shareError}">
+                </p>
+
+                <!-- Required share information -->
+                <div class="form-grid">
+
+                    <div class="field">
+
+                        <label for="shareCompanyName">
+                            企業名
+                            <span class="required">*</span>
+                        </label>
+
+                        <input type="text"
+                               id="shareCompanyName"
+                               th:field="*{companyName}"
+                               maxlength="200"
+                               required>
+
+                    </div>
+
+                    <div class="field">
+
+                        <label for="shareTitle">
+                            タイトル
+                            <span class="required">*</span>
+                        </label>
+
+                        <input type="text"
+                               id="shareTitle"
+                               th:field="*{title}"
+                               maxlength="200"
+                               required>
+
+                    </div>
+
+                </div>
+
+                <div class="form-grid">
+
+                    <div class="field">
+
+                        <label for="shareExperienceType">
+                            選考種別
+                        </label>
+
+                        <select id="shareExperienceType"
+                                th:field="*{experienceType}"
+                                required>
+
+                            <option th:each="entry : ${experienceTypes}"
+                                    th:value="${entry.key}"
+                                    th:text="${entry.value}">
+                            </option>
+
+                        </select>
+
+                    </div>
+
+                    <div class="field">
+
+                        <label for="shareExperiencedMonth">
+                            実施年月（任意）
+                        </label>
+
+                        <input type="month"
+                               id="shareExperiencedMonth"
+                               th:field="*{experiencedMonth}">
+
+                    </div>
+
+                </div>
+
+                <!-- Select and edit shareable questions -->
+                <div class="experience-form-section">
+
+                    <div class="flex-between">
+
+                        <h3>共有する質問</h3>
+
+                        <span id="shareQuestionCount"
+                              class="muted text-small"
+                              aria-live="polite">
+                            0件選択中
+                        </span>
+
+                    </div>
+
+                    <p class="muted text-small share-section-hint">
+                        チェックした質問だけが共有されます。
+                        質問の文章は自由に変更できます。
+                    </p>
+
+                    <div id="shareQuestionRows">
+
+                        <div class="share-question-row"
+                             th:each="item, stat : *{questions}">
+
+                            <label class="share-question-selection">
+
+                                <input type="checkbox"
+                                       data-share-selected
+                                       th:name="|questions[${stat.index}].selected|"
+                                       th:checked="${item.selected}"
+                                       value="true">
+
+                                <span data-share-question-number
+                                      th:text="${'質問 ' + stat.count}">
+                                </span>
+
+                            </label>
+
+                            <div class="field">
+
+                                <textarea
+                                    data-share-question
+                                    th:name="|questions[${stat.index}].question|"
+                                    th:text="${item.question}"
+                                    maxlength="2000"
+                                    rows="2"
+                                    placeholder="共有する質問">
+                                </textarea>
+
+                            </div>
+
+                            <button type="button"
+                                    class="share-remove-question"
+                                    data-remove-share-question>
+
+                                削除
+
+                            </button>
+
+                        </div>
+
+                    </div>
+
+                    <button type="button"
+                            id="addShareQuestion"
+                            class="btn btn-secondary experience-add-question">
+
+                        ＋ 質問を追加
+
+                    </button>
+
+                    <p id="shareQuestionHint"
+                       class="field-error"
+                       role="status"
+                       hidden>
+                    </p>
+
+                </div>
+
+                <!-- Public content is written independently -->
+                <div class="field">
+
+                    <label for="shareContent">
+                        選考体験・共有内容（任意）
+                    </label>
+
+                    <textarea id="shareContent"
+                              th:field="*{content}"
+                              rows="3"
+                              maxlength="10000"
+                              placeholder="他の就活生に共有したい選考の流れや内容">
+                    </textarea>
+
+                </div>
+
+                <div class="field">
+
+                    <label for="shareAdvice">
+                        アドバイス（任意）
+                    </label>
+
+                    <textarea id="shareAdvice"
+                              th:field="*{advice}"
+                              rows="2"
+                              maxlength="10000"
+                              placeholder="次に選考を受ける人へのアドバイス">
+                    </textarea>
+
+                </div>
+
+                <!-- Optional published metadata -->
+                <details class="experience-advanced"
+                         id="shareAdvanced">
+
+                    <summary>
+                        詳細情報・選考結果（任意）
+                    </summary>
+
+                    <div class="experience-advanced-body">
+
+                        <div class="field">
+
+                            <label for="shareCompanyDomain">
+                                企業のドメイン
+                            </label>
+
+                            <input type="text"
+                                   id="shareCompanyDomain"
+                                   th:field="*{companyDomain}"
+                                   maxlength="253"
+                                   placeholder="example.co.jp">
+
+                            <p class="muted text-small">
+                                企業を照合するために使用します。
+                                URLではなくドメイン名を入力してください。
+                            </p>
+
+                        </div>
+
+                        <div class="form-grid">
+
+                            <div class="field">
+
+                                <label for="sharePosition">
+                                    応募職種
+                                </label>
+
+                                <input type="text"
+                                       id="sharePosition"
+                                       th:field="*{positionName}"
+                                       maxlength="150">
+
+                            </div>
+
+                            <div class="field">
+
+                                <label for="shareRecruitmentYear">
+                                    募集年度
+                                </label>
+
+                                <input type="number"
+                                       id="shareRecruitmentYear"
+                                       th:field="*{recruitmentYear}"
+                                       min="2000"
+                                       max="2100">
+
+                            </div>
+
+                        </div>
+
+                        <div class="form-grid">
+
+                            <div class="field">
+
+                                <label for="shareFormat">
+                                    実施形式
+                                </label>
+
+                                <select id="shareFormat"
+                                        th:field="*{format}">
+
+                                    <option value="">
+                                        共有しない
+                                    </option>
+
+                                    <option th:each="entry : ${experienceFormats}"
+                                            th:value="${entry.key}"
+                                            th:text="${entry.value}">
+                                    </option>
+
+                                </select>
+
+                            </div>
+
+                            <div class="field">
+
+                                <label for="shareDuration">
+                                    所要時間（分）
+                                </label>
+
+                                <input type="number"
+                                       id="shareDuration"
+                                       th:field="*{durationMinutes}"
+                                       min="1"
+                                       max="1440">
+
+                            </div>
+
+                        </div>
+
+                        <div class="field">
+
+                            <label for="shareResult">
+                                選考結果
+                            </label>
+
+                            <select id="shareResult"
+                                    th:field="*{result}">
+
+                                <option value="">共有しない</option>
+                                <option value="PASSED">通過</option>
+                                <option value="FAILED">不合格</option>
+                                <option value="WAITING_RESULT">結果待ち</option>
+
+                            </select>
+
+                        </div>
+
+                    </div>
+
+                </details>
+
+                <p class="form-hint">
+                    次の画面で実際に共有される内容を確認できます。
+                    この時点ではまだ共有されません。
+                </p>
+
+            </div>
+
+            <div class="modal-footer">
+
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-close-share-editor>
+
+                    キャンセル
+
+                </button>
+
+                <button type="submit"
+                        class="btn btn-primary">
+
+                    共有内容を確認する
+
+                </button>
+
+            </div>
+
+        </form>
+
+    </dialog>
+
+
+    <!-- Server-generated sharing preview -->
+    <dialog id="experienceSharePreview"
+            class="modal experience-share-modal"
+            aria-labelledby="sharePreviewTitle"
+            data-share-dialog
+            data-detail-target="experience"
+            data-open="true"
+            th:if="${shareSnapshot != null
+                and shareExperienceId != null
+                and shareToken != null}">
+
+        <form method="post"
+              id="sharePublishForm"
+              th:action="@{/applications/{appId}/experiences/{expId}/share/publish(
+                  appId=${jobApplication.id},
+                  expId=${shareExperienceId})}">
+
+            <input type="hidden"
+                   name="token"
+                   th:value="${shareToken}">
+
+            <div class="modal-header">
+
+                <h2 id="sharePreviewTitle">
+                    共有内容を確認
+                </h2>
+
+                <button type="submit"
+                        form="shareCancelForm"
+                        class="modal-close"
+                        aria-label="キャンセル">
+                    ×
+                </button>
+
+            </div>
+
+            <div class="modal-body">
+
+                <p class="share-preview-intro">
+                    以下の内容が匿名の選考体験として共有されます。
+                    公開したくない情報が含まれていないか確認してください。
+                </p>
+
+                <!-- Render only the approved snapshot -->
+                <article class="share-preview-card">
+
+                    <div class="flex-between">
+
+                        <h3 th:text="${shareSnapshot.companyName}">
+                        </h3>
+
+                        <span class="experience-visibility experience-shared">
+                            匿名投稿
+                        </span>
+
+                    </div>
+
+                    <p class="share-preview-title"
+                       th:text="${shareSnapshot.title}">
+                    </p>
+
+                    <div class="experience-meta">
+
+                        <span th:text="${experienceTypes.get(
+                            shareSnapshot.experienceType)}">
+                        </span>
+
+                        <span th:if="${shareSnapshot.recruitmentYear != null}"
+                              th:text="${shareSnapshot.recruitmentYear + '年度'}">
+                        </span>
+
+                        <span th:if="${shareSnapshot.experiencedMonth != null}"
+                              th:text="${#temporals.format(
+                                  shareSnapshot.experiencedMonth,
+                                  'yyyy年MM月')}">
+                        </span>
+
+                        <span th:if="${shareSnapshot.format != null}"
+                              th:text="${experienceFormats.get(
+                                  shareSnapshot.format)}">
+                        </span>
+
+                        <span th:if="${shareSnapshot.durationMinutes != null}"
+                              th:text="${shareSnapshot.durationMinutes + '分'}">
+                        </span>
+
+                    </div>
+
+                    <div class="share-preview-metadata"
+                         th:if="${shareSnapshot.companyDomain != null
+                             or shareSnapshot.positionName != null
+                             or shareSnapshot.result != null}">
+
+                        <p th:if="${shareSnapshot.companyDomain != null}">
+
+                            <span class="muted">ドメイン：</span>
+
+                            <span th:text="${shareSnapshot.companyDomain}">
+                            </span>
+
+                        </p>
+
+                        <p th:if="${shareSnapshot.positionName != null}">
+
+                            <span class="muted">応募職種：</span>
+
+                            <span th:text="${shareSnapshot.positionName}">
+                            </span>
+
+                        </p>
+
+                        <p th:if="${shareSnapshot.result != null}">
+
+                            <span class="muted">選考結果：</span>
+
+                            <span th:switch="${shareSnapshot.result}">
+
+                                <span th:case="'PASSED'">通過</span>
+
+                                <span th:case="'FAILED'">不合格</span>
+
+                                <span th:case="'WAITING_RESULT'">結果待ち</span>
+
+                            </span>
+
+                        </p>
+
+                    </div>
+
+                    <!-- Published questions -->
+                    <div class="experience-detail-section"
+                         th:if="${!#lists.isEmpty(shareSnapshot.questions)}">
+
+                        <h4>質問内容</h4>
+
+                        <div class="experience-question-view"
+                             th:each="question, stat : ${shareSnapshot.questions}">
+
+                            <div class="experience-question-title">
+
+                                <strong th:text="${'Q' + stat.count + '.'}">
+                                </strong>
+
+                                <span class="experience-text"
+                                      th:text="${question}">
+                                </span>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                    <div class="experience-detail-section"
+                         th:if="${shareSnapshot.content != null}">
+
+                        <h4>選考体験</h4>
+
+                        <p class="experience-text"
+                           th:text="${shareSnapshot.content}">
+                        </p>
+
+                    </div>
+
+                    <div class="experience-detail-section"
+                         th:if="${shareSnapshot.advice != null}">
+
+                        <h4>アドバイス</h4>
+
+                        <p class="experience-text"
+                           th:text="${shareSnapshot.advice}">
+                        </p>
+
+                    </div>
+
+                </article>
+
+                <div class="share-confirmation">
+
+                    <label class="share-confirmation-label">
+
+                        <input type="checkbox"
+                               name="confirmed"
+                               id="confirmExperienceShare"
+                               value="true"
+                               required>
+
+                        <span>
+                            個人を特定できる情報や企業の機密情報が
+                            含まれていないことを確認し、
+                            この内容の共有に同意します。
+                        </span>
+
+                    </label>
+
+                </div>
+
+                <p class="muted text-small">
+                    確認の有効期限は10分です。
+                    共有した内容は後から編集・解除できます。
+                </p>
+
+            </div>
+
+            <div class="modal-footer">
+
+                <button type="submit"
+                        form="shareBackForm"
+                        class="btn btn-secondary">
+
+                    編集に戻る
+
+                </button>
+
+                <button type="submit"
+                        id="publishExperienceButton"
+                        class="btn btn-primary"
+                        th:text="${sharePreviewUpdate}
+                            ? '共有内容を更新する'
+                            : '匿名で共有する'">
+
+                </button>
+
+            </div>
+
+        </form>
+
+        <!-- Return to editor: consume the old preview -->
+        <form method="post"
+              id="shareBackForm"
+              th:action="@{/applications/{appId}/experiences/{expId}/share/back(
+                  appId=${jobApplication.id},
+                  expId=${shareExperienceId})}"
+              hidden>
+
+            <input type="hidden"
+                   name="token"
+                   th:value="${shareToken}">
+
+        </form>
+
+        <!-- Cancel preview without publishing -->
+        <form method="post"
+              id="shareCancelForm"
+              th:action="@{/applications/{appId}/experiences/{expId}/share/cancel(
+                  appId=${jobApplication.id},
+                  expId=${shareExperienceId})}"
+              hidden>
+
+            <input type="hidden"
+                   name="token"
+                   th:value="${shareToken}">
+
+        </form>
+
+    </dialog>
+
+
+    <!-- Template for a new shared question -->
+    <template id="shareQuestionTemplate">
+
+        <div class="share-question-row">
+
+            <label class="share-question-selection">
+
+                <input type="checkbox"
+                       data-share-selected
+                       value="true">
+
+                <span data-share-question-number>
+                    質問
+                </span>
+
+            </label>
+
+            <div class="field">
+
+                <textarea data-share-question
+                          rows="2"
+                          maxlength="2000"
+                          placeholder="共有する質問">
+                </textarea>
+
+            </div>
+
+            <button type="button"
+                    class="share-remove-question"
+                    data-remove-share-question>
+
+                削除
+
+            </button>
+
+        </div>
+
+    </template>
+
+</div>
+
+</body>
+</html>

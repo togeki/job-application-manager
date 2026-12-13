@@ -28,6 +28,7 @@ public class ExperienceService {
     private final SelectionStageService stageService;
     private final CurrentUserService currentUserService;
     private final Validator validator;
+    private final ExperiencePostService postService;
 
     public ExperienceService(
             ExperienceRepository experienceRepository,
@@ -35,7 +36,8 @@ public class ExperienceService {
             ApplicationService applicationService,
             SelectionStageService stageService,
             CurrentUserService currentUserService,
-            Validator validator) {
+            Validator validator,
+            ExperiencePostService postService) {
 
         this.experienceRepository = experienceRepository;
         this.questionRepository = questionRepository;
@@ -43,6 +45,7 @@ public class ExperienceService {
         this.stageService = stageService;
         this.currentUserService = currentUserService;
         this.validator = validator;
+        this.postService = postService;
     }
 
     // Private question data prepared for the detail page
@@ -234,7 +237,8 @@ public class ExperienceService {
         experienceRepository.saveAndFlush(experience);
     }
 
-    // 5. Delete an owned experience and its questions
+
+    // 5. Delete a private experience and its related records
     @Transactional
     public void delete(
             Long applicationId,
@@ -251,7 +255,13 @@ public class ExperienceService {
                         experienceId,
                         userId);
 
-        // Delete child records before deleting their parent
+        // Withdraw the published snapshot first
+        // The withdrawal joins this transaction
+        postService.withdraw(
+                applicationId,
+                experienceId);
+
+        // Delete private questions before their parent
         deleteQuestions(
                 userId,
                 applicationId,

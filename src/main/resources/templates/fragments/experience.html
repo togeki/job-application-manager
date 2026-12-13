@@ -104,6 +104,7 @@
 
             <article class="experience-card"
                      th:each="experience : ${experiences}"
+                     th:with="shared=${publishedExperienceIds.contains(experience.id)}"
                      th:attr="
                         data-experience-id=${experience.id},
                         data-stage-id=${experience.selectionStageId},
@@ -122,9 +123,13 @@
                         一次面接
                     </h3>
 
-                    <span class="experience-visibility">
+                    <span class="experience-visibility"
+                          th:classappend="${shared}
+                              ? 'experience-shared'
+                              : ''">
 
-                        <svg viewBox="0 0 24 24"
+                        <svg th:unless="${shared}"
+                             viewBox="0 0 24 24"
                              width="14"
                              height="14"
                              fill="none"
@@ -140,7 +145,30 @@
 
                         </svg>
 
-                        非公開
+                        <svg th:if="${shared}"
+                             viewBox="0 0 24 24"
+                             width="14"
+                             height="14"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="1.7"
+                             stroke-linecap="round"
+                             aria-hidden="true">
+
+                            <circle cx="12" cy="5" r="2"/>
+
+                            <circle cx="5" cy="17" r="2"/>
+
+                            <circle cx="19" cy="17" r="2"/>
+
+                            <path d="m11 7-5 8m7-8 5 8M7 17h10"/>
+
+                        </svg>
+
+                        <span th:text="${shared}
+                            ? '共有中'
+                            : '非公開'">
+                        </span>
 
                     </span>
 
@@ -279,11 +307,43 @@
 
                         </button>
 
+                        <!-- Open the sharing editor -->
+                        <form method="post"
+                              th:action="@{/applications/{appId}/experiences/{expId}/share/edit(
+                                  appId=${jobApplication.id},
+                                  expId=${experience.id})}">
+
+                            <button type="submit"
+                                    class="btn btn-secondary experience-share-action"
+                                    th:text="${shared}
+                                        ? '共有内容を編集'
+                                        : '匿名で共有'">
+                            </button>
+
+                        </form>
+
+                        <!-- Withdraw a published snapshot -->
+                        <form method="post"
+                              th:if="${shared}"
+                              th:action="@{/applications/{appId}/experiences/{expId}/share/withdraw(
+                                  appId=${jobApplication.id},
+                                  expId=${experience.id})}"
+                              onsubmit="return confirm('共有を解除しますか？自分の記録は削除されません。');">
+
+                            <button type="submit"
+                                    class="btn btn-secondary">
+
+                                共有を解除
+
+                            </button>
+
+                        </form>
+
                         <form method="post"
                               th:action="@{/applications/{appId}/experiences/{expId}/delete(
                                   appId=${jobApplication.id},
                                   expId=${experience.id})}"
-                              onsubmit="return confirm('この選考体験を削除しますか？');">
+                              onsubmit="return confirm('この選考体験を削除しますか？共有中の場合は共有内容も削除されます。');">
 
                             <button type="submit"
                                     class="btn btn-secondary experience-delete">

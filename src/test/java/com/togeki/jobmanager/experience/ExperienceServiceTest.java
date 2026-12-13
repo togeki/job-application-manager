@@ -52,6 +52,9 @@ class ExperienceServiceTest {
 
     @Mock
     private CurrentUserService currentUserService;
+    
+    @Mock
+    private ExperiencePostService postService;
 
     private ExperienceService service;
 
@@ -77,7 +80,8 @@ class ExperienceServiceTest {
                 applicationService,
                 stageService,
                 currentUserService,
-                validatorFactory.getValidator());
+                validatorFactory.getValidator(),
+                postService);
 
         when(currentUserService.requireUserId())
                 .thenReturn(USER_ID);
@@ -423,8 +427,14 @@ class ExperienceServiceTest {
                 EXPERIENCE_ID);
 
         InOrder order = inOrder(
+                postService,
                 questionRepository,
                 experienceRepository);
+
+        order.verify(postService)
+                .withdraw(
+                        APPLICATION_ID,
+                        EXPERIENCE_ID);
 
         order.verify(questionRepository)
                 .deleteAll(List.of(question));

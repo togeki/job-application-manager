@@ -49,6 +49,8 @@ import java.time.LocalDate;
 import com.togeki.jobmanager.experience.ExperienceForm;
 import com.togeki.jobmanager.experience.ExperienceService;
 
+import com.togeki.jobmanager.experience.ExperiencePostService;
+
 @Controller
 @RequestMapping("/applications")
 public class ApplicationController {
@@ -63,6 +65,7 @@ public class ApplicationController {
     private final TodoService todoService;
     private final ApplicationOverviewService overviewService;
     private final ExperienceService experienceService;
+    private final ExperiencePostService experiencePostService;
 
     public ApplicationController(
             ApplicationService applicationService,
@@ -74,7 +77,8 @@ public class ApplicationController {
             ApplicationRegistrationService registrationService,
             TodoService todoService,
             ApplicationOverviewService overviewService,
-            ExperienceService experienceService) {
+            ExperienceService experienceService,
+            ExperiencePostService experiencePostService) {
 
         this.applicationService = applicationService;
         this.companyService = companyService;
@@ -86,6 +90,7 @@ public class ApplicationController {
         this.todoService = todoService;
         this.overviewService = overviewService;
         this.experienceService = experienceService;
+        this.experiencePostService = experiencePostService;
     }
     
     // Application list with search and status filters
@@ -425,12 +430,18 @@ public class ApplicationController {
                     "todoForm",
                     new TodoForm());
         }
-        
+
         // Load private selection experiences
         model.addAttribute(
                 "experiences",
                 experienceService.findByApplicationId(id));
-
+        
+        // Load publication status for private experiences
+        model.addAttribute(
+                "publishedExperienceIds",
+                experiencePostService
+                        .findPublishedExperienceIds(id));
+                        
         if (!model.containsAttribute("experienceForm")) {
 
             model.addAttribute(

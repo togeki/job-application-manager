@@ -51,6 +51,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.togeki.jobmanager.experience.ExperiencePostForm;
+import com.togeki.jobmanager.experience.ExperiencePostQuestionForm;
+import com.togeki.jobmanager.experience.ExperiencePostService;
+
 @SpringBootTest(
     classes = JobApplicationManagerApplication.class,
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -111,7 +115,10 @@ class MultiUserIsolationIT {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
-
+    
+    @Autowired
+    private ExperiencePostService experiencePostService;
+    
     private AccountData accountA;
     private AccountData accountB;
 
@@ -157,7 +164,14 @@ class MultiUserIsolationIT {
         assertEquals(
                 0L,
                 countRows("experience_questions"));
+        
+        assertEquals(
+                0L,
+                countRows("experience_posts"));
 
+        assertEquals(
+                0L,
+                countRows("experience_post_questions"));
         // Account A is created by the existing UserInitializer
         AppUser userA = userRepository
                 .findByEmail(EMAIL_A)
@@ -493,7 +507,9 @@ class MultiUserIsolationIT {
                 "schedules",
                 "todos",
                 "experiences",
-                "experience_questions").contains(table)) {
+                "experience_questions",
+                "experience_posts",
+                "experience_post_questions").contains(table)) {
 
             throw new IllegalArgumentException(
                     "Unsupported table.");
@@ -517,7 +533,9 @@ class MultiUserIsolationIT {
                 "schedules",
                 "todos",
                 "experiences",
-                "experience_questions")) {
+                "experience_questions",
+                "experience_posts",
+                "experience_post_questions")) {
 
             result.put(
                     table,
@@ -1900,6 +1918,1122 @@ class MultiUserIsolationIT {
                 storedQuestions(experienceId));
     }
 
+    // Test 16: manage the full anonymous sharing lifecycle
+    @Test
+    void managesAnonymousSharingLifecycle()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        Long experienceId = createPrivateExperience(
+                client,
+                accountA,
+                "SHARE_LIFECYCLE");
+
+        String path = sharePath(
+                accountA, experienceId);
+
+        var originalPrivate = privateData(experienceId);
+
+        var beforePreview = snapshot();
+
+        SharePreviewPage preview = prepareSharePreview(
+                client,
+                accountA,
+                experienceId,
+                shareFields(
+                    "PUBLIC_INTERVIEW",
+                    "PUBLIC_QUESTION"));
+
+        // A preview must not persist any data
+        assertEquals(beforePreview, snapshot());
+
+        assertEquals(0L, postCount(experienceId));
+
+        assertTrue(preview.html().contains(
+                "PUBLIC_QUESTION"));
+
+        assertFalse(preview.html().contains(
+                "UNSELECTED_PRIVATE_QUESTION"));
+
+        assertFalse(preview.html().contains(
+                "SHARE_LIFECYCLE-ANSWER"));
+
+        assertFalse(preview.html().contains(
+                "SHARE_LIFECYCLE-CONTENT"));
+
+        assertFalse(preview.html().contains(
+                "SHARE_LIFECYCLE-REFLECTION"));
+
+        publishShare(
+                client,
+                accountA,
+                experienceId,
+                preview);
+
+        assertEquals(1L, postCount(experienceId));
+
+        var originalPost = storedPost(experienceId);
+
+        String originalPublicId =
+                (String) originalPost.get("public_id");
+
+        assertEquals(
+                "株式会社abc",
+                originalPost.get("company_name_normalized"));
+
+        assertEquals(
+                "example.co.jp",
+                originalPost.get("company_domain"));
+
+        assertEquals(
+                "2026-12-01",
+                originalPost.get("experienced_month").toString());
+
+        assertNull(originalPost.get("content"));
+        assertNull(originalPost.get("advice"));
+        assertNull(originalPost.get("result"));
+
+        assertEquals(
+                List.of("PUBLIC_QUESTION"),
+                storedPostQuestions(experienceId));
+
+        // Publishing must not change the private source
+        assertEquals(
+                originalPrivate,
+                privateData(experienceId));
+
+        // Edit the private experience
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    experiencePath(accountA)
+                        + "/" + experienceId,
+                    Map.of(
+                        "title", "PRIVATE_EDITED_TITLE",
+                        "experienceType", "INTERVIEW",
+                        "questions[0].question",
+                            "PRIVATE_EDITED_QUESTION",
+                        "questions[0].answer",
+                            "PRIVATE_EDITED_ANSWER"),
+                    csrf(client, applicationPath(accountA))));
+
+        // Published content must remain unchanged
+        assertEquals(
+                originalPost,
+                storedPost(experienceId));
+
+        assertEquals(
+                List.of("PUBLIC_QUESTION"),
+                storedPostQuestions(experienceId));
+
+        var editedPrivate = privateData(experienceId);
+
+        SharePreviewPage updatedPreview =
+                prepareSharePreview(
+                    client,
+                    accountA,
+                    experienceId,
+                    shareFields(
+                        "UPDATED_PUBLIC_TITLE",
+                        "UPDATED_PUBLIC_QUESTION"));
+
+        publishShare(
+                client,
+                accountA,
+                experienceId,
+                updatedPreview);
+
+        assertEquals(
+                originalPublicId,
+                storedPost(experienceId).get("public_id"));
+
+        assertEquals(
+                "UPDATED_PUBLIC_TITLE",
+                storedPost(experienceId).get("title"));
+
+        assertEquals(
+                List.of("UPDATED_PUBLIC_QUESTION"),
+                storedPostQuestions(experienceId));
+
+        assertEquals(
+                editedPrivate,
+                privateData(experienceId));
+
+        Long oldPostId = ((Number)
+                originalPost.get("id")).longValue();
+
+        // Withdraw the post while keeping the private experience
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    path + "/withdraw",
+                    Map.of(),
+                    csrf(client, applicationPath(accountA))));
+
+        assertEquals(0L, postCount(experienceId));
+
+        assertEquals(
+                0L,
+                jdbc.queryForObject("""
+                    SELECT COUNT(*)
+                    FROM experience_post_questions
+                    WHERE post_id = ?
+                    """,
+                    Long.class,
+                    oldPostId));
+
+        assertEquals(
+                editedPrivate,
+                privateData(experienceId));
+
+        // Republishing must create a new public identifier
+        SharePreviewPage republish =
+                prepareSharePreview(
+                    client,
+                    accountA,
+                    experienceId,
+                    shareFields(
+                        "REPUBLISHED_TITLE",
+                        "REPUBLISHED_QUESTION"));
+
+        publishShare(
+                client,
+                accountA,
+                experienceId,
+                republish);
+
+        assertNotEquals(
+                originalPublicId,
+                storedPost(experienceId).get("public_id"));
+
+        Long newPostId = ((Number)
+                storedPost(experienceId).get("id"))
+                .longValue();
+
+        // Deleting the source removes both private and shared data
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    experiencePath(accountA)
+                        + "/" + experienceId + "/delete",
+                    Map.of(),
+                    csrf(client, applicationPath(accountA))));
+
+        assertEquals(0L, postCount(experienceId));
+
+        assertEquals(
+                List.of(List.of(), List.of()),
+                privateData(experienceId));
+
+        assertEquals(
+                0L,
+                jdbc.queryForObject("""
+                    SELECT COUNT(*)
+                    FROM experience_post_questions
+                    WHERE post_id = ?
+                    """,
+                    Long.class,
+                    newPostId));
+    }
+
+    // Test 17: enforce preview tokens and exact publication content
+    @Test
+    void protectsSharePublicationTokens()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        Long experienceId = createPrivateExperience(
+                client,
+                accountA,
+                "SHARE_TOKEN");
+
+        String path =
+                sharePath(accountA, experienceId);
+
+        String csrfToken =
+                csrf(client, applicationPath(accountA));
+
+        var before = snapshot();
+
+        // Attempt publication without a preview
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    path + "/publish",
+                    Map.of(
+                        "confirmed", "true",
+                        "title", "BYPASS_PREVIEW"),
+                    csrfToken));
+
+        assertEquals(before, snapshot());
+
+        // Consume the redirect and its flash attributes
+        assertStatus(
+                200,
+                get(client, applicationPath(accountA)));
+
+        SharePreviewPage first = prepareSharePreview(
+                client,
+                accountA,
+                experienceId,
+                shareFields(
+                    "APPROVED_TITLE",
+                    "APPROVED_QUESTION"));
+
+        // A forged token must not publish anything
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    path + "/publish",
+                    Map.of(
+                        "token", "forged-token",
+                        "confirmed", "true"),
+                    csrfToken));
+
+        assertEquals(before, snapshot());
+
+        // Consume the redirect and its flash attributes
+        assertStatus(
+                200,
+                get(client, applicationPath(accountA)));
+
+        // A real token without consent must not publish
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    path + "/publish",
+                    Map.of(
+                        "token", first.token(),
+                        "confirmed", "false"),
+                    csrfToken));
+
+        assertEquals(before, snapshot());
+
+        // Consume the redirect and its flash attributes
+        assertStatus(
+                200,
+                get(client, applicationPath(accountA)));
+
+        // The consumed token must no longer be usable
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    path + "/publish",
+                    Map.of(
+                        "token", first.token(),
+                        "confirmed", "true"),
+                    csrfToken));
+
+        assertEquals(before, snapshot());
+
+        // Consume the redirect and its flash attributes
+        assertStatus(
+                200,
+                get(client, applicationPath(accountA)));
+
+        SharePreviewPage approved = prepareSharePreview(
+                client,
+                accountA,
+                experienceId,
+                shareFields(
+                    "APPROVED_TITLE",
+                    "APPROVED_QUESTION"));
+
+        // Inject extra fields into the final publication request
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    path + "/publish",
+                    Map.of(
+                        "token", approved.token(),
+                        "confirmed", "true",
+                        "title", "TAMPERED_TITLE",
+                        "companyName", "TAMPERED_COMPANY",
+                        "content", "TAMPERED_CONTENT",
+                        "questions[0].question",
+                            "TAMPERED_QUESTION",
+                        "userId", accountB.userId().toString(),
+                        "experienceId", "999999"),
+                    csrfToken));
+
+        assertEquals(1L, postCount(experienceId));
+
+        assertEquals(
+                "APPROVED_TITLE",
+                storedPost(experienceId).get("title"));
+
+        assertEquals(
+                "株式会社ＡＢＣ",
+                storedPost(experienceId).get("company_name"));
+
+        assertNull(
+                storedPost(experienceId).get("content"));
+
+        assertEquals(
+                List.of("APPROVED_QUESTION"),
+                storedPostQuestions(experienceId));
+
+        // Follow the successful publication redirect
+        HttpResponse<String> successPage =
+                get(client, applicationPath(accountA));
+
+        assertStatus(200, successPage);
+
+        assertTrue(
+                successPage.body().contains(
+                        "選考体験を匿名で共有しました。"),
+                "Publication success message was not rendered.");
+
+        var published = snapshot();
+
+        // A successful publication consumes the token
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    path + "/publish",
+                    Map.of(
+                        "token", approved.token(),
+                        "confirmed", "true"),
+                    csrfToken));
+
+        assertEquals(published, snapshot());
+
+        HttpResponse<String> replayPage =
+                get(client, applicationPath(accountA));
+
+        assertStatus(200, replayPage);
+
+        assertTrue(
+                replayPage.body().contains(
+                    "共有内容の確認期限が切れたか、無効になりました。"),
+                "Expired or consumed preview message was not rendered.");
+    }
+
+    // Test 18: invalidate previews when editing or cancelling
+    @Test
+    void invalidatesAbandonedSharePreviews()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        Long experienceId = createPrivateExperience(
+                client,
+                accountA,
+                "SHARE_CANCEL");
+
+        String path =
+                sharePath(accountA, experienceId);
+
+        var before = snapshot();
+
+        SharePreviewPage first = prepareSharePreview(
+                client,
+                accountA,
+                experienceId,
+                shareFields(
+                    "BACK_EDITOR_TITLE",
+                    "BACK_EDITOR_QUESTION"));
+
+        String csrfToken =
+                csrf(client, applicationPath(accountA));
+
+        // Return to the editor and restore submitted values
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    path + "/back",
+                    Map.of("token", first.token()),
+                    csrfToken));
+
+        HttpResponse<String> editor =
+                get(client, applicationPath(accountA));
+
+        assertStatus(200, editor);
+
+        assertTrue(editor.body().contains(
+                "id=\"experienceShareEditor\""));
+
+        assertTrue(editor.body().contains(
+                "BACK_EDITOR_QUESTION"));
+
+        // The old preview cannot be published after going back
+        publishShare(
+                client,
+                accountA,
+                experienceId,
+                first);
+
+        assertEquals(before, snapshot());
+
+        SharePreviewPage second = prepareSharePreview(
+                client,
+                accountA,
+                experienceId,
+                shareFields(
+                    "CANCEL_TITLE",
+                    "CANCEL_QUESTION"));
+
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    path + "/cancel",
+                    Map.of("token", second.token()),
+                    csrfToken));
+
+        publishShare(
+                client,
+                accountA,
+                experienceId,
+                second);
+
+        assertEquals(before, snapshot());
+
+        SharePreviewPage third = prepareSharePreview(
+                client,
+                accountA,
+                experienceId,
+                shareFields(
+                    "OLD_PREVIEW_TITLE",
+                    "OLD_PREVIEW_QUESTION"));
+
+        // Opening the sharing editor invalidates pending previews
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    path + "/edit",
+                    Map.of(),
+                    csrfToken));
+
+        publishShare(
+                client,
+                accountA,
+                experienceId,
+                third);
+
+        assertEquals(before, snapshot());
+
+        SharePreviewPage fourth = prepareSharePreview(
+                client,
+                accountA,
+                experienceId,
+                shareFields(
+                    "REPLACED_PREVIEW_TITLE",
+                    "REPLACED_PREVIEW_QUESTION"));
+
+        // A newer preview replaces the previous session preview
+        SharePreviewPage latest = prepareSharePreview(
+                client,
+                accountA,
+                experienceId,
+                shareFields(
+                    "LATEST_PREVIEW_TITLE",
+                    "LATEST_PREVIEW_QUESTION"));
+
+        publishShare(
+                client,
+                accountA,
+                experienceId,
+                fourth);
+
+        assertEquals(before, snapshot());
+
+        publishShare(
+                client,
+                accountA,
+                experienceId,
+                latest);
+
+        assertEquals(1L, postCount(experienceId));
+
+        assertEquals(
+                "LATEST_PREVIEW_TITLE",
+                storedPost(experienceId).get("title"));
+    }
+
+    // Test 19: isolate sharing operations between accounts
+    @Test
+    void rejectsForeignSharingOperations()
+            throws Exception {
+
+        HttpClient clientA =
+                login(EMAIL_A, PASSWORD_A);
+
+        HttpClient clientB =
+                login(EMAIL_B, PASSWORD_B);
+
+        Long experienceA = createPrivateExperience(
+                clientA,
+                accountA,
+                "SHARE_OWNER_A");
+
+        Long experienceB = createPrivateExperience(
+                clientB,
+                accountB,
+                "SHARE_OWNER_B");
+
+        Long anotherExperienceA = createPrivateExperience(
+                clientA,
+                accountA,
+                "SHARE_ANOTHER_A");
+
+        // Publish an existing snapshot belonging to B
+        SharePreviewPage previewB = prepareSharePreview(
+                clientB,
+                accountB,
+                experienceB,
+                shareFields(
+                    "OWNER_B_PUBLIC_TITLE",
+                    "OWNER_B_PUBLIC_QUESTION"));
+
+        publishShare(
+                clientB,
+                accountB,
+                experienceB,
+                previewB);
+
+        SharePreviewPage previewA = prepareSharePreview(
+                clientA,
+                accountA,
+                experienceA,
+                shareFields(
+                    "OWNER_A_PUBLIC_TITLE",
+                    "OWNER_A_PUBLIC_QUESTION"));
+
+        String csrfA =
+                csrf(clientA, applicationPath(accountA));
+
+        String csrfB =
+                csrf(clientB, applicationPath(accountB));
+
+        var before = snapshot();
+
+        // A must not manage B's snapshot, and vice versa
+        rejectForeignShareActions(
+                clientA,
+                sharePath(accountB, experienceB),
+                previewA.token(),
+                csrfA);
+
+        rejectForeignShareActions(
+                clientB,
+                sharePath(accountA, experienceA),
+                previewA.token(),
+                csrfB);
+
+        // Mix an owned application ID with a foreign experience ID
+        rejectForeignShareActions(
+                clientA,
+                sharePath(accountA, experienceB),
+                previewA.token(),
+                csrfA);
+
+        assertEquals(before, snapshot());
+
+        // B cannot use A's token for B's own experience
+        assertExperienceRedirect(
+                accountB,
+                post(
+                    clientB,
+                    sharePath(accountB, experienceB)
+                        + "/publish",
+                    Map.of(
+                        "token", previewA.token(),
+                        "confirmed", "true"),
+                    csrfB));
+
+        assertEquals(before, snapshot());
+
+        // A cannot use the token for another experience of A
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    clientA,
+                    sharePath(accountA, anotherExperienceA)
+                        + "/publish",
+                    Map.of(
+                        "token", previewA.token(),
+                        "confirmed", "true"),
+                    csrfA));
+
+        assertEquals(before, snapshot());
+
+        // The legitimate owner can still publish the original preview
+        publishShare(
+                clientA,
+                accountA,
+                experienceA,
+                previewA);
+
+        assertEquals(
+                "OWNER_A_PUBLIC_TITLE",
+                storedPost(experienceA).get("title"));
+
+        assertEquals(
+                "OWNER_B_PUBLIC_TITLE",
+                storedPost(experienceB).get("title"));
+
+        assertEquals(
+                0L,
+                postCount(anotherExperienceA));
+    }
+
+    // Exercise all sharing endpoints with a foreign record ID
+    private void rejectForeignShareActions(
+            HttpClient client,
+            String path,
+            String token,
+            String csrfToken)
+            throws Exception {
+
+        assertStatus(404, post(
+                client,
+                path + "/edit",
+                Map.of(),
+                csrfToken));
+
+        assertStatus(404, post(
+                client,
+                path + "/preview",
+                shareFields(
+                    "FORBIDDEN_SHARE_TITLE",
+                    "FORBIDDEN_SHARE_QUESTION"),
+                csrfToken));
+
+        assertStatus(404, post(
+                client,
+                path + "/publish",
+                Map.of(
+                    "token", token,
+                    "confirmed", "true"),
+                csrfToken));
+
+        assertStatus(404, post(
+                client,
+                path + "/back",
+                Map.of("token", token),
+                csrfToken));
+
+        assertStatus(404, post(
+                client,
+                path + "/cancel",
+                Map.of("token", token),
+                csrfToken));
+
+        assertStatus(404, post(
+                client,
+                path + "/withdraw",
+                Map.of(),
+                csrfToken));
+    }
+
+    // Test 20: protect every sharing POST endpoint with CSRF
+    @Test
+    void enforcesSharingCsrfProtection()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        Long experienceId = createPrivateExperience(
+                client,
+                accountA,
+                "SHARE_CSRF");
+
+        String path =
+                sharePath(accountA, experienceId);
+
+        SharePreviewPage preview = prepareSharePreview(
+                client,
+                accountA,
+                experienceId,
+                shareFields(
+                    "CSRF_APPROVED_TITLE",
+                    "CSRF_APPROVED_QUESTION"));
+
+        var before = snapshot();
+
+        Map<String, Map<String, String>> requests =
+                Map.of(
+                    "/edit", Map.of(),
+
+                    "/preview",
+                    shareFields(
+                        "CSRF_FORBIDDEN_TITLE",
+                        "CSRF_FORBIDDEN_QUESTION"),
+
+                    "/publish",
+                    Map.of(
+                        "token", preview.token(),
+                        "confirmed", "true"),
+
+                    "/back",
+                    Map.of("token", preview.token()),
+
+                    "/cancel",
+                    Map.of("token", preview.token()),
+
+                    "/withdraw", Map.of());
+
+        for (var entry : requests.entrySet()) {
+
+            // Reject missing CSRF tokens
+            assertStatus(
+                    403,
+                    post(
+                        client,
+                        path + entry.getKey(),
+                        entry.getValue(),
+                        null));
+
+            // Reject invalid CSRF tokens
+            assertStatus(
+                    403,
+                    post(
+                        client,
+                        path + entry.getKey(),
+                        entry.getValue(),
+                        "invalid-csrf-token"));
+        }
+
+        assertEquals(before, snapshot());
+
+        // Rejected requests must not consume the valid preview
+        publishShare(
+                client,
+                accountA,
+                experienceId,
+                preview);
+
+        assertEquals(1L, postCount(experienceId));
+
+        assertEquals(
+                "CSRF_APPROVED_TITLE",
+                storedPost(experienceId).get("title"));
+
+        // Verify withdrawal of an existing post is protected
+        var published = snapshot();
+
+        assertStatus(403, post(
+                client,
+                path + "/withdraw",
+                Map.of(),
+                null));
+
+        assertStatus(403, post(
+                client,
+                path + "/withdraw",
+                Map.of(),
+                "invalid-csrf-token"));
+
+        assertEquals(published, snapshot());
+
+        // The legitimate withdrawal still succeeds
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    client,
+                    path + "/withdraw",
+                    Map.of(),
+                    csrf(client, applicationPath(accountA))));
+
+        assertEquals(0L, postCount(experienceId));
+    }
+
+    // Test 21: reject stale previews across independent sessions
+    @Test
+    void rejectsStaleSharingPreviews()
+            throws Exception {
+
+        HttpClient firstClient =
+                login(EMAIL_A, PASSWORD_A);
+
+        HttpClient secondClient =
+                login(EMAIL_A, PASSWORD_A);
+
+        Long experienceId = createPrivateExperience(
+                firstClient,
+                accountA,
+                "SHARE_STALE");
+
+        SharePreviewPage initial = prepareSharePreview(
+                firstClient,
+                accountA,
+                experienceId,
+                shareFields(
+                    "ORIGINAL_POST_TITLE",
+                    "ORIGINAL_POST_QUESTION"));
+
+        publishShare(
+                firstClient,
+                accountA,
+                experienceId,
+                initial);
+
+        // Both sessions prepare changes to the same snapshot
+        SharePreviewPage firstUpdate =
+                prepareSharePreview(
+                    firstClient,
+                    accountA,
+                    experienceId,
+                    shareFields(
+                        "FIRST_UPDATE_TITLE",
+                        "FIRST_UPDATE_QUESTION"));
+
+        SharePreviewPage secondUpdate =
+                prepareSharePreview(
+                    secondClient,
+                    accountA,
+                    experienceId,
+                    shareFields(
+                        "SECOND_UPDATE_TITLE",
+                        "SECOND_UPDATE_QUESTION"));
+
+        publishShare(
+                secondClient,
+                accountA,
+                experienceId,
+                secondUpdate);
+
+        assertEquals(
+                "SECOND_UPDATE_TITLE",
+                storedPost(experienceId).get("title"));
+
+        var latest = snapshot();
+
+        // The older preview must not overwrite the newer content
+        publishShare(
+                firstClient,
+                accountA,
+                experienceId,
+                firstUpdate);
+
+        assertEquals(latest, snapshot());
+
+        HttpResponse<String> conflictPage =
+                get(
+                    firstClient,
+                    applicationPath(accountA));
+
+        assertStatus(200, conflictPage);
+
+        assertTrue(conflictPage.body().contains(
+                "共有内容が変更されました。"));
+
+        // Prepare another update, then withdraw from another session
+        SharePreviewPage beforeWithdrawal =
+                prepareSharePreview(
+                    firstClient,
+                    accountA,
+                    experienceId,
+                    shareFields(
+                        "STALE_WITHDRAWN_TITLE",
+                        "STALE_WITHDRAWN_QUESTION"));
+
+        String path = sharePath(
+                accountA, experienceId);
+
+        assertExperienceRedirect(
+                accountA,
+                post(
+                    secondClient,
+                    path + "/withdraw",
+                    Map.of(),
+                    csrf(secondClient,
+                        applicationPath(accountA))));
+
+        assertEquals(0L, postCount(experienceId));
+
+        var withdrawn = snapshot();
+
+        // An update preview must not republish a withdrawn post
+        publishShare(
+                firstClient,
+                accountA,
+                experienceId,
+                beforeWithdrawal);
+
+        assertEquals(withdrawn, snapshot());
+
+        assertEquals(0L, postCount(experienceId));
+    }
+
+    // Test 22: roll back shared and private data atomically
+    @Test
+    void rollsBackSharingTransactions()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        Long experienceId = createPrivateExperience(
+                client,
+                accountA,
+                "SHARE_ROLLBACK");
+
+        AppUser account =
+                userRepository.findByEmail(EMAIL_A)
+                        .orElseThrow();
+
+        LoginUser principal =
+                new LoginUser(account);
+
+        var previousContext =
+                SecurityContextHolder.getContext();
+
+        var testContext =
+                SecurityContextHolder.createEmptyContext();
+
+        testContext.setAuthentication(
+                UsernamePasswordAuthenticationToken
+                        .authenticated(
+                            principal,
+                            null,
+                            principal.getAuthorities()));
+
+        SecurityContextHolder.setContext(testContext);
+
+        try {
+
+            TransactionTemplate transaction =
+                    new TransactionTemplate(
+                            transactionManager);
+
+            var beforePublication = snapshot();
+
+            // Prepare a preview without persisting it
+            var preview =
+                    experiencePostService.preparePreview(
+                        accountA.appId(),
+                        experienceId,
+                        postForm(
+                            "ROLLBACK_PUBLIC_TITLE",
+                            "ROLLBACK_PUBLIC_QUESTION"));
+
+            assertEquals(
+                    beforePublication,
+                    snapshot());
+
+            // Fail after the snapshot and its questions are inserted
+            assertThrows(
+                DataIntegrityViolationException.class,
+                () -> transaction.executeWithoutResult(
+                    status -> {
+
+                        experiencePostService.publish(
+                            accountA.appId(),
+                            experienceId,
+                            preview,
+                            true);
+
+                        assertEquals(
+                            List.of("ROLLBACK_PUBLIC_QUESTION"),
+                            storedPostQuestions(experienceId));
+
+                        Long postId = ((Number)
+                            storedPost(experienceId).get("id"))
+                            .longValue();
+
+                        // Violate the unique question order constraint
+                        jdbc.update("""
+                            INSERT INTO experience_post_questions
+                                (post_id, question, sort_order)
+                            VALUES (?, ?, 10)
+                            """,
+                            postId,
+                            "DUPLICATE_SHARED_ORDER");
+                    }));
+
+            assertEquals(
+                    beforePublication,
+                    snapshot(),
+                    "Failed publication left partial data.");
+
+            assertEquals(0L, postCount(experienceId));
+
+            // Publish normally for the deletion rollback test
+            var validPreview =
+                    experiencePostService.preparePreview(
+                        accountA.appId(),
+                        experienceId,
+                        postForm(
+                            "STABLE_PUBLIC_TITLE",
+                            "STABLE_PUBLIC_QUESTION"));
+
+            experiencePostService.publish(
+                    accountA.appId(),
+                    experienceId,
+                    validPreview,
+                    true);
+
+            var beforeDeletion = snapshot();
+
+            Long publishedPostId = ((Number)
+                    storedPost(experienceId).get("id"))
+                    .longValue();
+
+            // Delete all related records, then force a failure
+            assertThrows(
+                DataIntegrityViolationException.class,
+                () -> transaction.executeWithoutResult(
+                    status -> {
+
+                        experienceService.delete(
+                            accountA.appId(),
+                            experienceId);
+
+                        assertEquals(
+                            0L,
+                            postCount(experienceId));
+
+                        assertEquals(
+                            List.of(List.of(), List.of()),
+                            privateData(experienceId));
+
+                        // Reference the deleted post to violate the FK
+                        jdbc.update("""
+                            INSERT INTO experience_post_questions
+                                (post_id, question, sort_order)
+                            VALUES (?, ?, 10)
+                            """,
+                            publishedPostId,
+                            "INVALID_SHARED_PARENT");
+                    }));
+
+            assertEquals(
+                    beforeDeletion,
+                    snapshot(),
+                    "Failed deletion did not restore all records.");
+
+            assertEquals(
+                    List.of("STABLE_PUBLIC_QUESTION"),
+                    storedPostQuestions(experienceId));
+
+            assertEquals(1L, postCount(experienceId));
+
+        } finally {
+
+            SecurityContextHolder.setContext(
+                    previousContext);
+        }
+    }
+
     // Reject foreign experience IDs and application IDs
     private void rejectForeignExperienceWrites(
             HttpClient client,
@@ -2075,6 +3209,217 @@ class MultiUserIsolationIT {
         question.setAnswer("Synthetic answer");
 
         form.setQuestions(List.of(question));
+
+        return form;
+    }
+
+    // Build the sharing endpoint path
+    private String sharePath(
+            AccountData account,
+            Long experienceId) {
+
+        return experiencePath(account)
+                + "/" + experienceId
+                + "/share";
+    }
+
+    // Construct a synthetic sharing form
+    private Map<String, String> shareFields(
+            String title,
+            String question) {
+
+        return Map.ofEntries(
+                Map.entry("companyName", "株式会社ＡＢＣ"),
+                Map.entry("companyDomain", "WWW.EXAMPLE.CO.JP"),
+                Map.entry("positionName", "SE"),
+                Map.entry("recruitmentYear", "2027"),
+                Map.entry("title", title),
+                Map.entry("experienceType", "INTERVIEW"),
+                Map.entry("experiencedMonth", "2026-12"),
+                Map.entry("format", "ONLINE"),
+                Map.entry("durationMinutes", "30"),
+                Map.entry("questions[0].selected", "true"),
+                Map.entry("questions[0].question", question),
+                Map.entry("questions[1].selected", "false"),
+                Map.entry("questions[1].question",
+                        "UNSELECTED_PRIVATE_QUESTION"));
+    }
+
+    // Extract only the server-rendered preview dialog
+    private String extractSharePreview(String html) {
+
+        int start = html.indexOf(
+                "id=\"experienceSharePreview\"");
+
+        assertTrue(start >= 0,
+                "Sharing preview dialog was not rendered.");
+
+        int end = html.indexOf("</dialog>", start);
+
+        assertTrue(end > start,
+                "Sharing preview dialog was incomplete.");
+
+        return html.substring(start, end);
+    }
+
+    // Store the preview token and its rendered content
+    private record SharePreviewPage(
+            String token,
+            String html) {
+    }
+
+    // Generate a preview through the real HTTP endpoint
+    private SharePreviewPage prepareSharePreview(
+            HttpClient client,
+            AccountData account,
+            Long experienceId,
+            Map<String, String> fields)
+            throws Exception {
+
+        String csrfToken =
+                csrf(client, applicationPath(account));
+
+        assertExperienceRedirect(
+                account,
+                post(
+                    client,
+                    sharePath(account, experienceId)
+                        + "/preview",
+                    fields,
+                    csrfToken));
+
+        HttpResponse<String> response =
+                get(client, applicationPath(account));
+
+        assertStatus(200, response);
+
+        String preview =
+                extractSharePreview(response.body());
+
+        var matcher = Pattern.compile(
+                "<input\\b[^>]*\\bname=\"token\"[^>]*>",
+                Pattern.CASE_INSENSITIVE)
+                .matcher(preview);
+
+        assertTrue(matcher.find(),
+                "Preview token was not rendered.");
+
+        var valueMatcher =
+                INPUT_VALUE.matcher(matcher.group());
+
+        assertTrue(valueMatcher.find());
+
+        String token = valueMatcher.group(1);
+
+        assertTrue(token.matches(
+                "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
+                + "[0-9a-f]{4}-[0-9a-f]{12}"));
+
+        return new SharePreviewPage(token, preview);
+    }
+
+    // Confirm a preview through the real publication endpoint
+    private void publishShare(
+            HttpClient client,
+            AccountData account,
+            Long experienceId,
+            SharePreviewPage preview)
+            throws Exception {
+
+        String csrfToken =
+                csrf(client, applicationPath(account));
+
+        assertExperienceRedirect(
+                account,
+                post(
+                    client,
+                    sharePath(account, experienceId)
+                        + "/publish",
+                    Map.of(
+                        "token", preview.token(),
+                        "confirmed", "true"),
+                    csrfToken));
+    }
+
+    // Read a published snapshot from the test database
+    private Map<String, Object> storedPost(
+            Long experienceId) {
+
+        return jdbc.queryForMap("""
+                SELECT *
+                FROM experience_posts
+                WHERE experience_id = ?
+                """,
+                experienceId);
+    }
+
+    private long postCount(Long experienceId) {
+
+        return jdbc.queryForObject("""
+                SELECT COUNT(*)
+                FROM experience_posts
+                WHERE experience_id = ?
+                """,
+                Long.class,
+                experienceId);
+    }
+
+    private List<String> storedPostQuestions(
+            Long experienceId) {
+
+        return jdbc.queryForList("""
+                SELECT q.question
+                FROM experience_post_questions q
+                JOIN experience_posts p
+                    ON p.id = q.post_id
+                WHERE p.experience_id = ?
+                ORDER BY q.sort_order, q.id
+                """,
+                String.class,
+                experienceId);
+    }
+
+    // Capture only private data for a particular experience
+    private List<List<Map<String, Object>>> privateData(
+            Long experienceId) {
+
+        return List.of(
+                jdbc.queryForList("""
+                    SELECT *
+                    FROM experiences
+                    WHERE id = ?
+                    """,
+                    experienceId),
+
+                jdbc.queryForList("""
+                    SELECT *
+                    FROM experience_questions
+                    WHERE experience_id = ?
+                    ORDER BY id
+                    """,
+                    experienceId));
+    }
+
+    // Create a sharing form for direct transaction tests
+    private ExperiencePostForm postForm(
+            String title,
+            String question) {
+
+        ExperiencePostForm form =
+                new ExperiencePostForm();
+
+        form.setCompanyName("株式会社サンプル");
+        form.setCompanyDomain("example.co.jp");
+        form.setTitle(title);
+        form.setExperienceType("INTERVIEW");
+
+        ExperiencePostQuestionForm item =
+                new ExperiencePostQuestionForm();
+
+        item.setSelected(true);
+        item.setQuestion(question);
+
+        form.setQuestions(List.of(item));
 
         return form;
     }
