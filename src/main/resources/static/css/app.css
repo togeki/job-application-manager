@@ -3468,3 +3468,131 @@ a.calendar-day:hover {
         text-align: center;
     }
 }
+
+/* Private notes */
+
+.note-section-header {
+    margin-bottom: 16px;
+    gap: 12px;
+}
+
+.note-section-header h2 {
+    margin: 0;
+}
+
+.note-search {
+    margin-bottom: 16px;
+}
+
+.note-search input {
+    max-width: 440px;
+}
+
+.note-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+}
+
+.note-card {
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
+.note-card h3 {
+    margin: 0;
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+
+.note-card .experience-visibility {
+    flex-shrink: 0;
+}
+
+.note-preview {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    margin: 10px 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.note-meta {
+    margin: 10px 0;
+}
+
+.note-card .experience-details {
+    margin-top: 10px;
+}
+
+.note-content {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    line-height: 1.8;
+}
+
+.note-actions {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.note-actions form {
+    margin: 0;
+}
+
+.note-delete {
+    color: var(--danger);
+}
+
+.note-modal {
+    width: min(720px, calc(100% - 32px));
+}
+
+.note-modal textarea {
+    min-height: 220px;
+    resize: vertical;
+    line-height: 1.8;
+}
+
+.note-character-count {
+    margin: 6px 0 0;
+    text-align: right;
+}
+
+#detail-panel-notes[hidden],
+#detail-panel-notes [hidden],
+.note-modal [hidden] {
+    display: none !important;
+}
+
+@media (max-width: 640px) {
+
+    .note-section-header {
+        flex-wrap: wrap;
+    }
+
+    .note-search input {
+        max-width: none;
+    }
+
+    .note-card {
+        padding: 12px;
+    }
+
+    .note-modal textarea {
+        min-height: 180px;
+    }
+}

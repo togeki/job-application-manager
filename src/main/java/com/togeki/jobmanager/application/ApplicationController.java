@@ -51,6 +51,9 @@ import com.togeki.jobmanager.experience.ExperienceService;
 
 import com.togeki.jobmanager.experience.ExperiencePostService;
 
+import com.togeki.jobmanager.note.NoteForm;
+import com.togeki.jobmanager.note.NoteService;
+
 @Controller
 @RequestMapping("/applications")
 public class ApplicationController {
@@ -66,6 +69,7 @@ public class ApplicationController {
     private final ApplicationOverviewService overviewService;
     private final ExperienceService experienceService;
     private final ExperiencePostService experiencePostService;
+    private final NoteService noteService;
 
     public ApplicationController(
             ApplicationService applicationService,
@@ -78,7 +82,8 @@ public class ApplicationController {
             TodoService todoService,
             ApplicationOverviewService overviewService,
             ExperienceService experienceService,
-            ExperiencePostService experiencePostService) {
+            ExperiencePostService experiencePostService,
+            NoteService noteService) {
 
         this.applicationService = applicationService;
         this.companyService = companyService;
@@ -91,6 +96,7 @@ public class ApplicationController {
         this.overviewService = overviewService;
         this.experienceService = experienceService;
         this.experiencePostService = experiencePostService;
+        this.noteService = noteService;
     }
     
     // Application list with search and status filters
@@ -535,7 +541,21 @@ public class ApplicationController {
                             communityPage));
         }
 
+        // Load private notes belonging to this application
+        model.addAttribute(
+                "notes",
+                noteService.findByApplicationId(id));
+
+        // Preserve submitted values after validation errors
+        if (!model.containsAttribute("noteForm")) {
+
+            model.addAttribute(
+                    "noteForm",
+                    new NoteForm());
+        }
+
         return "applications/detail";
+        
     }
 
     // Create or update a task from the detail page

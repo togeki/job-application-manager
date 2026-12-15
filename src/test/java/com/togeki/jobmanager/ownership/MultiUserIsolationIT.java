@@ -172,6 +172,11 @@ class MultiUserIsolationIT {
         assertEquals(
                 0L,
                 countRows("experience_post_questions"));
+
+        assertEquals(0L, countRows("notes"));
+
+        assertEquals(0L, countRows("attachments"));
+
         // Account A is created by the existing UserInitializer
         AppUser userA = userRepository
                 .findByEmail(EMAIL_A)
@@ -509,7 +514,9 @@ class MultiUserIsolationIT {
                 "experiences",
                 "experience_questions",
                 "experience_posts",
-                "experience_post_questions").contains(table)) {
+                "experience_post_questions",
+                "notes",
+                "attachments").contains(table)) {
 
             throw new IllegalArgumentException(
                     "Unsupported table.");
@@ -535,7 +542,9 @@ class MultiUserIsolationIT {
                 "experiences",
                 "experience_questions",
                 "experience_posts",
-                "experience_post_questions")) {
+                "experience_post_questions",
+                "notes",
+                "attachments")) {
 
             result.put(
                     table,
@@ -3352,6 +3361,462 @@ class MultiUserIsolationIT {
         assertFalse(secondPage.contains("次へ"));
     }
 
+    // Test 26: manage a private note lifecycle
+    @Test
+    void managesPrivateNoteLifecycle()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        Long noteId = createPrivateNote(
+                client,
+                accountA,
+                "NOTE_LIFECYCLE_TITLE",
+                "第一行\n第二行");
+
+        assertEquals(
+                accountA.appId(),
+                jdbc.queryForObject("""
+                    SELECT application_id
+                    FROM notes
+                    WHERE id = ?
+                    """,
+                    Long.class,
+                    noteId));
+
+        assertEquals(
+                "第一行\n第二行",
+                jdbc.queryForObject("""
+                    SELECT content
+                    FROM notes
+                    WHERE id = ?
+                    """,
+                    String.class,
+                    noteId));
+
+        HttpResponse<String> page =
+                get(client, applicationPath(accountA));
+
+        assertStatus(200, page);
+
+        assertTrue(page.body().contains(
+                "NOTE_LIFECYCLE_TITLE"));
+
+        assertTrue(page.body().contains(
+                "第一行"));
+
+        assertTrue(page.body().contains(
+                "第二行"));
+
+        // Edit the note
+        String path =
+                notePath(accountA) + "/" + noteId;
+
+        assertNoteRedirect(
+                accountA,
+                post(
+                    client,
+                    path,
+                    Map.of(
+                        "title", "NOTE_UPDATED_TITLE",
+                        "content", "更新した内容\n  インデント"),
+                    csrf(client, applicationPath(accountA))));
+
+        assertStatus(
+                200,
+                get(client, applicationPath(accountA)));
+
+        assertEquals(
+                "NOTE_UPDATED_TITLE",
+                jdbc.queryForObject("""
+                    SELECT title
+                    FROM notes
+                    WHERE id = ?
+                    """,
+                    String.class,
+                    noteId));
+
+        assertEquals(
+                "更新した内容\n  インデント",
+                jdbc.queryForObject("""
+                    SELECT content
+                    FROM notes
+                    WHERE id = ?
+                    """,
+                    String.class,
+                    noteId));
+
+        // Delete the private note
+        assertNoteRedirect(
+                accountA,
+                post(
+                    client,
+                    path + "/delete",
+                    Map.of(),
+                    csrf(client, applicationPath(accountA))));
+
+        assertEquals(
+                0L,
+                jdbc.queryForObject("""
+                    SELECT COUNT(*)
+                    FROM notes
+                    WHERE id = ?
+                    """,
+                    Long.class,
+                    noteId));
+
+        page = get(
+                client,
+                applicationPath(accountA));
+
+        assertStatus(200, page);
+
+        assertFalse(page.body().contains(
+                "NOTE_UPDATED_TITLE"));
+    }
+
+    // Test 27: isolate notes between users and applications
+    @Test
+    void isolatesPrivateNotes()
+            throws Exception {
+
+        HttpClient clientA =
+                login(EMAIL_A, PASSWORD_A);
+
+        HttpClient clientB =
+                login(EMAIL_B, PASSWORD_B);
+
+        Long noteA = createPrivateNote(
+                clientA,
+                accountA,
+                "PRIVATE_NOTE_OWNER_A",
+                "PRIVATE_NOTE_CONTENT_A");
+
+        Long noteB = createPrivateNote(
+                clientB,
+                accountB,
+                "PRIVATE_NOTE_OWNER_B",
+                "PRIVATE_NOTE_CONTENT_B");
+
+        assertPageIsolation(
+                clientA,
+                applicationPath(accountA),
+                "PRIVATE_NOTE_CONTENT_A",
+                "PRIVATE_NOTE_CONTENT_B");
+
+        assertPageIsolation(
+                clientB,
+                applicationPath(accountB),
+                "PRIVATE_NOTE_CONTENT_B",
+                "PRIVATE_NOTE_CONTENT_A");
+
+        // Another application owned by A
+        AccountData anotherA =
+                createFixture(
+                    accountA.userId(),
+                    "NOTE_OTHER_APPLICATION");
+
+        Long anotherNote = createPrivateNote(
+                clientA,
+                anotherA,
+                "PRIVATE_NOTE_OTHER",
+                "PRIVATE_NOTE_OTHER_CONTENT");
+
+        var before = snapshot();
+
+        String csrfA =
+                csrf(clientA, applicationPath(accountA));
+
+        String csrfB =
+                csrf(clientB, applicationPath(accountB));
+
+        Map<String, String> fields = Map.of(
+                "title", "FORBIDDEN_NOTE",
+                "content", "FORBIDDEN_NOTE_CONTENT");
+
+        // Reject another user's application
+        assertStatus(
+                404,
+                get(clientA, applicationPath(accountB)));
+
+        assertStatus(
+                404,
+                post(
+                    clientA,
+                    notePath(accountB),
+                    fields,
+                    csrfA));
+
+        assertStatus(
+                404,
+                post(
+                    clientA,
+                    notePath(accountB) + "/" + noteB,
+                    fields,
+                    csrfA));
+
+        assertStatus(
+                404,
+                post(
+                    clientB,
+                    notePath(accountA) + "/" + noteA + "/delete",
+                    Map.of(),
+                    csrfB));
+
+        // Reject foreign note IDs under an owned application
+        assertStatus(
+                404,
+                post(
+                    clientA,
+                    notePath(accountA) + "/" + noteB,
+                    fields,
+                    csrfA));
+
+        assertStatus(
+                404,
+                post(
+                    clientA,
+                    notePath(accountA) + "/" + noteB + "/delete",
+                    Map.of(),
+                    csrfA));
+
+        // Reject a note from another application of the same user
+        assertStatus(
+                404,
+                post(
+                    clientA,
+                    notePath(accountA) + "/" + anotherNote,
+                    fields,
+                    csrfA));
+
+        assertStatus(
+                404,
+                post(
+                    clientA,
+                    notePath(accountA) + "/" + anotherNote + "/delete",
+                    Map.of(),
+                    csrfA));
+
+        // Invalid form input must not bypass ownership checks
+        assertStatus(
+                404,
+                post(
+                    clientA,
+                    notePath(accountB) + "/" + noteB,
+                    Map.of("title", ""),
+                    csrfA));
+
+        assertEquals(
+                before,
+                snapshot(),
+                "Unauthorized requests changed private notes.");
+    }
+
+    // Test 28: validate note forms and escape user text
+    @Test
+    void validatesPrivateNoteForms()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        String path =
+                notePath(accountA);
+
+        String token =
+                csrf(client, applicationPath(accountA));
+
+        var before = snapshot();
+
+        List<Map<String, String>> invalidForms =
+                List.of(
+                    Map.of(
+                        "title", "   ",
+                        "content", "RESTORE_NOTE_INPUT"),
+                    Map.of(
+                        "title", "x".repeat(201)),
+                    Map.of(
+                        "title", "NOTE_INVALID_LENGTH",
+                        "content", "x".repeat(10001)));
+
+        for (Map<String, String> fields : invalidForms) {
+
+            assertNoteRedirect(
+                    accountA,
+                    post(client, path, fields, token));
+
+            assertEquals(before, snapshot());
+
+            HttpResponse<String> page =
+                    get(client, applicationPath(accountA));
+
+            assertStatus(200, page);
+
+            assertTrue(page.body().contains(
+                    "id=\"noteErrors\""));
+
+            if (fields.containsValue("RESTORE_NOTE_INPUT")) {
+
+                assertTrue(page.body().contains(
+                        "RESTORE_NOTE_INPUT"));
+
+                assertTrue(page.body().contains(
+                        "タイトルを入力してください。"));
+            }
+        }
+
+        // Submit fields that are not part of NoteForm
+        Map<String, String> injected =
+                Map.of(
+                    "title", "NOTE_BINDING_TEST",
+                    "content",
+                        "<script>NOTE_XSS_MARKER</script>",
+                    "id", "999999",
+                    "userId", accountB.userId().toString(),
+                    "applicationId", accountB.appId().toString(),
+                    "application.id", accountB.appId().toString());
+
+        assertNoteRedirect(
+                accountA,
+                post(
+                    client,
+                    path,
+                    injected,
+                    token));
+
+        Long noteId =
+                jdbc.queryForObject("""
+                    SELECT id
+                    FROM notes
+                    WHERE application_id = ?
+                      AND title = ?
+                    """,
+                    Long.class,
+                    accountA.appId(),
+                    "NOTE_BINDING_TEST");
+
+        assertNotEquals(999999L, noteId);
+
+        assertEquals(
+                0L,
+                jdbc.queryForObject("""
+                    SELECT COUNT(*)
+                    FROM notes
+                    WHERE application_id = ?
+                      AND title = ?
+                    """,
+                    Long.class,
+                    accountB.appId(),
+                    "NOTE_BINDING_TEST"));
+
+        HttpResponse<String> page =
+                get(client, applicationPath(accountA));
+
+        assertStatus(200, page);
+
+        assertTrue(page.body().contains(
+                "&lt;script&gt;NOTE_XSS_MARKER&lt;/script&gt;"));
+
+        assertFalse(page.body().contains(
+                "<script>NOTE_XSS_MARKER</script>"));
+
+        // Empty content is allowed
+        Long emptyNote = createPrivateNote(
+                client,
+                accountA,
+                "NOTE_EMPTY_CONTENT",
+                "");
+
+        assertNull(
+                jdbc.queryForObject("""
+                    SELECT content
+                    FROM notes
+                    WHERE id = ?
+                    """,
+                    String.class,
+                    emptyNote));
+    }
+
+    // Test 29: enforce CSRF protection on note writes
+    @Test
+    void protectsNoteWritesWithCsrf()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        Long noteId = createPrivateNote(
+                client,
+                accountA,
+                "NOTE_CSRF_TITLE",
+                "NOTE_CSRF_CONTENT");
+
+        String createPath =
+                notePath(accountA);
+
+        String updatePath =
+                createPath + "/" + noteId;
+
+        String deletePath =
+                updatePath + "/delete";
+
+        Map<String, String> fields =
+                Map.of(
+                    "title", "CSRF_FORBIDDEN_NOTE",
+                    "content", "CSRF_FORBIDDEN_CONTENT");
+
+        var before = snapshot();
+
+        Map<String, Map<String, String>> requests =
+                Map.of(
+                    createPath, fields,
+                    updatePath, fields,
+                    deletePath, Map.of());
+
+        for (var entry : requests.entrySet()) {
+
+            assertStatus(
+                    403,
+                    post(
+                        client,
+                        entry.getKey(),
+                        entry.getValue(),
+                        null));
+
+            assertStatus(
+                    403,
+                    post(
+                        client,
+                        entry.getKey(),
+                        entry.getValue(),
+                        "invalid-csrf-token"));
+        }
+
+        assertEquals(before, snapshot());
+
+        // The legitimate owner can still update the note
+        assertNoteRedirect(
+                accountA,
+                post(
+                    client,
+                    updatePath,
+                    Map.of(
+                        "title", "NOTE_CSRF_UPDATED",
+                        "content", "合法な更新"),
+                    csrf(client, applicationPath(accountA))));
+
+        assertEquals(
+                "NOTE_CSRF_UPDATED",
+                jdbc.queryForObject("""
+                    SELECT title
+                    FROM notes
+                    WHERE id = ?
+                    """,
+                    String.class,
+                    noteId));
+    }
+
     // Reject foreign experience IDs and application IDs
     private void rejectForeignExperienceWrites(
             HttpClient client,
@@ -3851,6 +4316,63 @@ class MultiUserIsolationIT {
         assertTrue(end > start);
 
         return html.substring(start, end);
+    }
+
+    // Build the private note collection path
+    private String notePath(AccountData account) {
+
+        return applicationPath(account) + "/notes";
+    }
+
+    // Verify redirects back to the notes tab
+    private void assertNoteRedirect(
+            AccountData account,
+            HttpResponse<String> response) {
+
+        assertStatus(302, response);
+
+        assertTrue(
+                response.headers()
+                        .firstValue("Location")
+                        .orElse("")
+                        .endsWith(
+                            applicationPath(account)
+                                + "#notes"));
+    }
+
+    // Create a private note through the real HTTP endpoint
+    private Long createPrivateNote(
+            HttpClient client,
+            AccountData account,
+            String title,
+            String content) throws Exception {
+
+        assertNoteRedirect(
+                account,
+                post(
+                    client,
+                    notePath(account),
+                    Map.of(
+                        "title", title,
+                        "content", content),
+                    csrf(
+                        client,
+                        applicationPath(account))));
+
+        // Follow the redirect and consume its flash attributes
+        assertStatus(
+                200,
+                get(client, applicationPath(account)));
+
+        return jdbc.queryForObject("""
+                SELECT id
+                FROM notes
+                WHERE application_id = ?
+                  AND title = ?
+                """,
+                Long.class,
+                account.appId(),
+                title);
     }
 
 }

@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!-- Private notes panel -->
+<section class="panel"
+         id="detail-panel-notes"
+         role="tabpanel"
+         aria-labelledby="detail-tab-notes"
+         data-detail-panel="notes"
+         th:fragment="notePanel"
+         hidden>
+
+    <div class="flex-between note-section-header">
+
+        <h2>
+            ノート
+            <span class="muted text-small"
+                  id="noteCount"
+                  th:text="${'（' + #lists.size(notes) + '）'}">
+            </span>
+        </h2>
+
+        <button type="button"
+                class="btn btn-primary"
+                id="openNoteDialog">
+
+            ＋ 新規ノート
+
+        </button>
+
+    </div>
+
+    <!-- Local note search -->
+    <div class="field note-search"
+         th:unless="${#lists.isEmpty(notes)}">
+
+        <input type="search"
+               id="noteSearch"
+               placeholder="タイトル・内容で検索..."
+               aria-label="ノートを検索"
+               autocomplete="off">
+
+    </div>
+
+    <!-- Initial empty state -->
+    <div class="application-empty-state"
+         th:if="${#lists.isEmpty(notes)}">
+
+        <div class="empty-state-icon">
+
+            <svg viewBox="0 0 24 24"
+                 width="30"
+                 height="30"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="1.5"
+                 stroke-linecap="round"
+                 stroke-linejoin="round"
+                 aria-hidden="true">
+
+                <rect x="5" y="3"
+                      width="15" height="18"
+                      rx="2"/>
+
+                <path d="M3 7h4M3 12h4M3 17h4
+                         M10 8h6M10 12h6M10 16h4"/>
+
+            </svg>
+
+        </div>
+
+        <h2>ノートを作成しましょう</h2>
+
+        <p>
+            企業研究、志望動機、面接対策などを
+            自由に記録できます。
+        </p>
+
+    </div>
+
+    <!-- Search empty state -->
+    <div class="application-empty-state"
+         id="noteSearchEmpty"
+         hidden>
+
+        <h2>ノートが見つかりませんでした</h2>
+
+        <p>別のキーワードで検索してください。</p>
+
+    </div>
+
+    <!-- Notes ordered by last update -->
+    <div class="note-list">
+
+        <article class="note-card"
+                 data-note-card
+                 th:each="note : ${notes}"
+                 th:attr="data-edit-action=@{/applications/{appId}/notes/{noteId}(
+                     appId=${jobApplication.id},
+                     noteId=${note.id})}">
+
+            <div class="flex-between">
+
+                <h3 data-note-title
+                    th:text="${note.title}">
+                </h3>
+
+                <span class="experience-visibility">
+
+                    非公開
+
+                </span>
+
+            </div>
+
+            <!-- Short preview -->
+            <p class="note-preview"
+               th:if="${note.content != null}"
+               th:text="${#strings.abbreviate(note.content, 180)}">
+            </p>
+
+            <p class="muted text-small"
+               th:if="${note.content == null}">
+
+                内容はまだ入力されていません。
+
+            </p>
+
+            <div class="note-meta muted text-small">
+
+                <span>更新：</span>
+
+                <span th:text="${#temporals.format(
+                    note.updatedAt,
+                    'yyyy/MM/dd HH:mm')}">
+                </span>
+
+            </div>
+
+            <details class="experience-details"
+                     th:hidden="${note.content == null}">
+
+                <summary>内容を表示</summary>
+
+                <div class="experience-detail-body">
+
+                    <p class="note-content"
+                       data-note-content
+                       th:text="${note.content}">
+                    </p>
+
+                </div>
+
+            </details>
+
+            <div class="note-actions button-group">
+
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-edit-note>
+
+                    編集
+
+                </button>
+
+                <form method="post"
+                      th:action="@{/applications/{appId}/notes/{noteId}/delete(
+                          appId=${jobApplication.id},
+                          noteId=${note.id})}"
+                      onsubmit="return confirm('このノートを削除しますか？');">
+
+                    <button type="submit"
+                            class="btn btn-secondary note-delete">
+
+                        削除
+
+                    </button>
+
+                </form>
+
+            </div>
+
+        </article>
+
+    </div>
+
+</section>
+
+
+<!-- Create and edit note dialog -->
+<div th:fragment="noteDialog">
+
+    <dialog id="noteDialog"
+            class="modal note-modal"
+            aria-labelledby="noteDialogTitle"
+            th:attr="
+                data-open=${noteDialogOpen},
+                data-detail-target='notes'">
+
+        <form method="post"
+              id="noteForm"
+              th:object="${noteForm}"
+              th:attr="data-create-action=@{/applications/{id}/notes(
+                  id=${jobApplication.id})}"
+              th:action="${noteEditId == null}
+                  ? @{/applications/{id}/notes(id=${jobApplication.id})}
+                  : @{/applications/{appId}/notes/{noteId}(
+                      appId=${jobApplication.id},
+                      noteId=${noteEditId})}">
+
+            <div class="modal-header">
+
+                <h2 id="noteDialogTitle"
+                    th:text="${noteEditId == null
+                        ? 'ノートを作成'
+                        : 'ノートを編集'}">
+                </h2>
+
+                <button type="button"
+                        class="modal-close"
+                        data-close-note
+                        aria-label="閉じる">
+
+                    ×
+
+                </button>
+
+            </div>
+
+            <div class="modal-body">
+
+                <div class="experience-errors"
+                     id="noteErrors"
+                     th:if="${#fields.hasAnyErrors()}">
+
+                    <p class="field-error"
+                       th:each="error : ${#fields.allErrors()}"
+                       th:text="${error}">
+                    </p>
+
+                </div>
+
+                <div class="field">
+
+                    <label for="noteTitle">
+                        タイトル（必須）
+                    </label>
+
+                    <input type="text"
+                           id="noteTitle"
+                           th:field="*{title}"
+                           maxlength="200"
+                           placeholder="例：企業研究・面接対策"
+                           required>
+
+                </div>
+
+                <div class="field">
+
+                    <label for="noteContent">
+                        内容
+                    </label>
+
+                    <textarea id="noteContent"
+                              th:field="*{content}"
+                              rows="12"
+                              maxlength="10000"
+                              placeholder="自由に記録してください。"></textarea>
+
+                    <p class="muted text-small note-character-count">
+
+                        <span id="noteCharacterCount">0</span>
+                        / 10000文字
+
+                    </p>
+
+                </div>
+
+                <p class="muted text-small">
+                    ノートの内容は自分だけが閲覧できます。
+                </p>
+
+            </div>
+
+            <div class="modal-footer">
+
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-close-note>
+
+                    キャンセル
+
+                </button>
+
+                <button type="submit"
+                        class="btn btn-primary">
+
+                    保存する
+
+                </button>
+
+            </div>
+
+        </form>
+
+    </dialog>
+
+</div>
+
+</body>
+</html>
