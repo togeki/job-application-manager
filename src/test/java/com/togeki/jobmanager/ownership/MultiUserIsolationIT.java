@@ -6171,4 +6171,63 @@ class MultiUserIsolationIT {
         return html.substring(start, end);
     }
 
+    // Test 40: enforce multipart limits at the HTTP boundary
+    @Test
+    void rejectsOversizedMultipartUploads()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        String token =
+                csrf(
+                    client,
+                    applicationPath(accountA));
+
+        var before = snapshot();
+
+        long objectsBefore =
+                storedObjectCount();
+
+        // Exceed the configured file limit by exactly one byte
+        byte[] oversized =
+                new byte[
+                    AttachmentUploadValidator.MAX_FILE_BYTES + 1];
+
+        byte[] signature =
+                "%PDF-1.7".getBytes(
+                    StandardCharsets.US_ASCII);
+
+        System.arraycopy(
+                signature,
+                0,
+                oversized,
+                0,
+                signature.length);
+
+        HttpResponse<String> response =
+                uploadMultipart(
+                    client,
+                    accountA,
+                    "OVERSIZED_UPLOAD.pdf",
+                    "application/pdf",
+                    oversized,
+                    token);
+
+        assertStatus(413, response);
+
+        assertFalse(
+                Pattern.compile("\"trace\"\\s*:")
+                    .matcher(response.body())
+                    .find(),
+                "The error response exposed a stack trace.");
+
+        // The rejected request must not create metadata or files
+        assertEquals(before, snapshot());
+
+        assertEquals(
+                objectsBefore,
+                storedObjectCount());
+    }
+
 }

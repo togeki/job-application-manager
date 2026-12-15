@@ -37,3 +37,7 @@ build/
 
 ### OS ###
 .DS_Store
+
+### Python maintenance scripts ###
+__pycache__/
+*.pyc
