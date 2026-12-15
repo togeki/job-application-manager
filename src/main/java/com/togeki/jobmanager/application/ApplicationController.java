@@ -54,6 +54,8 @@ import com.togeki.jobmanager.experience.ExperiencePostService;
 import com.togeki.jobmanager.note.NoteForm;
 import com.togeki.jobmanager.note.NoteService;
 
+import com.togeki.jobmanager.attachment.AttachmentService;
+
 @Controller
 @RequestMapping("/applications")
 public class ApplicationController {
@@ -70,6 +72,7 @@ public class ApplicationController {
     private final ExperienceService experienceService;
     private final ExperiencePostService experiencePostService;
     private final NoteService noteService;
+    private final AttachmentService attachmentService;
 
     public ApplicationController(
             ApplicationService applicationService,
@@ -83,7 +86,8 @@ public class ApplicationController {
             ApplicationOverviewService overviewService,
             ExperienceService experienceService,
             ExperiencePostService experiencePostService,
-            NoteService noteService) {
+            NoteService noteService,
+            AttachmentService attachmentService) {
 
         this.applicationService = applicationService;
         this.companyService = companyService;
@@ -97,6 +101,7 @@ public class ApplicationController {
         this.experienceService = experienceService;
         this.experiencePostService = experiencePostService;
         this.noteService = noteService;
+        this.attachmentService = attachmentService;
     }
     
     // Application list with search and status filters
@@ -554,8 +559,13 @@ public class ApplicationController {
                     new NoteForm());
         }
 
+        // Load private files and account-wide storage usage
+        model.addAttribute(
+                "attachmentList",
+                attachmentService.findByApplicationId(id));
+                
         return "applications/detail";
-        
+
     }
 
     // Create or update a task from the detail page

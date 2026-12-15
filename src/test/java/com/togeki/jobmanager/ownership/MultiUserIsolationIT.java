@@ -55,6 +55,25 @@ import com.togeki.jobmanager.experience.ExperiencePostForm;
 import com.togeki.jobmanager.experience.ExperiencePostQuestionForm;
 import com.togeki.jobmanager.experience.ExperiencePostService;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import com.togeki.jobmanager.attachment.AttachmentService;
+import com.togeki.jobmanager.attachment.AttachmentUploadValidator;
+
+import org.junit.jupiter.api.AfterAll;
+
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.TransactionDefinition;
+
 @SpringBootTest(
     classes = JobApplicationManagerApplication.class,
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -119,6 +138,9 @@ class MultiUserIsolationIT {
     @Autowired
     private ExperiencePostService experiencePostService;
     
+    @Autowired
+    private AttachmentService attachmentService;
+
     private AccountData accountA;
     private AccountData accountB;
 
@@ -248,6 +270,21 @@ class MultiUserIsolationIT {
                 "ISOLATION_B");
 
         assertEquals(2L, userRepository.count());
+    }
+
+    @AfterAll
+    void cleanTestStorage() throws IOException {
+
+        // Delete only files in this run's generated directory
+        try (var files = Files.list(TEST_STORAGE_ROOT)) {
+
+            for (Path file : files.toList()) {
+
+                Files.deleteIfExists(file);
+            }
+        }
+
+        Files.deleteIfExists(TEST_STORAGE_ROOT);
     }
 
     // Insert independent fixture records into the real database
@@ -576,6 +613,31 @@ class MultiUserIsolationIT {
                 "Foreign record exposed: " + path);
     }
 
+    // Use an isolated directory for this integration test run
+    private static final Path TEST_STORAGE_ROOT =
+            createTestStorageRoot();
+
+    private static Path createTestStorageRoot() {
+
+        try {
+
+            return Files.createTempDirectory(
+                    "jobmanager-security-test-");
+
+        } catch (IOException ex) {
+
+            throw new UncheckedIOException(ex);
+        }
+    }
+
+    @DynamicPropertySource
+    static void configureTestStorage(
+            DynamicPropertyRegistry registry) {
+
+        registry.add(
+                "jobmanager.storage.root",
+                () -> TEST_STORAGE_ROOT.toString());
+    }
     // Test 1: independent sessions, invalid password and logout
     @Test
     void authenticatesIndependentSessions() throws Exception {
@@ -3817,6 +3879,693 @@ class MultiUserIsolationIT {
                     noteId));
     }
 
+    // Test 30: upload, download and delete a real stored file
+    @Test
+    void managesPrivateAttachmentLifecycle()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        String filename = "ATTACHMENT_LIFECYCLE.txt";
+
+        String content = "面接資料\nSynthetic file content";
+
+        byte[] expected =
+                content.getBytes(StandardCharsets.UTF_8);
+
+        long usageBefore =
+                attachmentUsage(accountA.userId());
+
+        Long attachmentId = uploadTestAttachment(
+                client,
+                accountA,
+                filename,
+                content);
+
+        Path stored = storedAttachmentPath(attachmentId);
+
+        assertTrue(Files.isRegularFile(stored));
+
+        assertArrayEquals(
+                expected,
+                Files.readAllBytes(stored));
+
+        assertEquals(
+                usageBefore + expected.length,
+                attachmentUsage(accountA.userId()));
+
+        assertEquals(
+                accountA.appId(),
+                jdbc.queryForObject("""
+                    SELECT application_id
+                    FROM attachments
+                    WHERE id = ?
+                    """,
+                    Long.class,
+                    attachmentId));
+
+        HttpResponse<String> detail =
+                get(client, applicationPath(accountA));
+
+        assertStatus(200, detail);
+
+        assertTrue(detail.body().contains(filename));
+
+        // The actual object key must not appear in the page
+        assertFalse(detail.body().contains(
+                stored.getFileName().toString()));
+
+        HttpResponse<byte[]> downloaded =
+                downloadAttachment(
+                    client,
+                    accountA,
+                    attachmentId);
+
+        assertEquals(200, downloaded.statusCode());
+
+        assertArrayEquals(expected, downloaded.body());
+
+        assertTrue(downloaded.headers()
+                .firstValue("Content-Disposition")
+                .orElse("")
+                .startsWith("attachment"));
+
+        assertTrue(downloaded.headers()
+                .firstValue("Content-Disposition")
+                .orElse("")
+                .contains(filename));
+
+        assertEquals(
+                "application/octet-stream",
+                downloaded.headers()
+                    .firstValue("Content-Type")
+                    .orElse(""));
+
+        assertTrue(downloaded.headers()
+                .firstValue("Cache-Control")
+                .orElse("")
+                .contains("no-store"));
+
+        assertEquals(
+                "nosniff",
+                downloaded.headers()
+                    .firstValue("X-Content-Type-Options")
+                    .orElse(""));
+
+        deleteTestAttachment(
+                client,
+                accountA,
+                attachmentId);
+
+        assertFalse(Files.exists(stored));
+
+        assertEquals(
+                usageBefore,
+                attachmentUsage(accountA.userId()));
+
+        assertEquals(
+                404,
+                downloadAttachment(
+                    client,
+                    accountA,
+                    attachmentId)
+                    .statusCode());
+
+        assertFalse(get(
+                client,
+                applicationPath(accountA))
+                .body()
+                .contains(filename));
+    }
+
+    // Test 31: isolate attachments between users and applications
+    @Test
+    void isolatesPrivateAttachments()
+            throws Exception {
+
+        HttpClient clientA =
+                login(EMAIL_A, PASSWORD_A);
+
+        HttpClient clientB =
+                login(EMAIL_B, PASSWORD_B);
+
+        Long fileA = uploadTestAttachment(
+                clientA,
+                accountA,
+                "ATTACHMENT_OWNER_A.txt",
+                "PRIVATE_FILE_A");
+
+        Long fileB = uploadTestAttachment(
+                clientB,
+                accountB,
+                "ATTACHMENT_OWNER_B.txt",
+                "PRIVATE_FILE_B");
+
+        Path storedA = storedAttachmentPath(fileA);
+
+        Path storedB = storedAttachmentPath(fileB);
+
+        AccountData anotherA = createFixture(
+                accountA.userId(),
+                "ATTACHMENT_OTHER_APPLICATION");
+
+        var before = snapshot();
+
+        long objectsBefore = storedObjectCount();
+
+        String tokenA =
+                csrf(clientA, applicationPath(accountA));
+
+        String tokenB =
+                csrf(clientB, applicationPath(accountB));
+
+        assertStatus(
+                404,
+                uploadMultipart(
+                    clientA,
+                    accountB,
+                    "FORBIDDEN_UPLOAD.txt",
+                    "text/plain",
+                    "Forbidden".getBytes(
+                        StandardCharsets.UTF_8),
+                    tokenA));
+
+        // A cannot download B's file
+        assertEquals(
+                404,
+                downloadAttachment(
+                    clientA, accountB, fileB)
+                    .statusCode());
+
+        // A cannot combine its own application with B's file ID
+        assertEquals(
+                404,
+                downloadAttachment(
+                    clientA, accountA, fileB)
+                    .statusCode());
+
+        // A cannot mix IDs from two applications it owns
+        assertEquals(
+                404,
+                downloadAttachment(
+                    clientA, anotherA, fileA)
+                    .statusCode());
+
+        // Unauthenticated downloads are rejected
+        assertEquals(
+                302,
+                downloadAttachment(
+                    newClient(), accountA, fileA)
+                    .statusCode());
+
+        assertStatus(
+                404,
+                post(
+                    clientA,
+                    attachmentPath(accountA)
+                        + "/" + fileB + "/delete",
+                    Map.of(),
+                    tokenA));
+
+        assertStatus(
+                404,
+                post(
+                    clientB,
+                    attachmentPath(accountA)
+                        + "/" + fileA + "/delete",
+                    Map.of(),
+                    tokenB));
+
+        assertStatus(
+                404,
+                post(
+                    clientA,
+                    attachmentPath(anotherA)
+                        + "/" + fileA + "/delete",
+                    Map.of(),
+                    tokenA));
+
+        assertPageIsolation(
+                clientA,
+                applicationPath(accountA),
+                "ATTACHMENT_OWNER_A.txt",
+                "ATTACHMENT_OWNER_B.txt");
+
+        assertPageIsolation(
+                clientB,
+                applicationPath(accountB),
+                "ATTACHMENT_OWNER_B.txt",
+                "ATTACHMENT_OWNER_A.txt");
+
+        assertEquals(before, snapshot());
+
+        assertEquals(
+                objectsBefore,
+                storedObjectCount());
+
+        assertEquals(
+                "PRIVATE_FILE_A",
+                Files.readString(storedA));
+
+        assertEquals(
+                "PRIVATE_FILE_B",
+                Files.readString(storedB));
+
+        // Clean up through authorized operations
+        deleteTestAttachment(clientA, accountA, fileA);
+
+        deleteTestAttachment(clientB, accountB, fileB);
+    }
+
+    // Test 32: reject invalid uploads and missing CSRF tokens
+    @Test
+    void validatesUploadsAndProtectsAttachmentWrites()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        Long existing = uploadTestAttachment(
+                client,
+                accountA,
+                "ATTACHMENT_CSRF.txt",
+                "Protected file");
+
+        var before = snapshot();
+
+        long objectsBefore = storedObjectCount();
+
+        String token =
+                csrf(client, applicationPath(accountA));
+
+        byte[] data =
+                "Synthetic content".getBytes(
+                    StandardCharsets.UTF_8);
+
+        // The declared MIME type must not bypass validation
+        assertStatus(
+                400,
+                uploadMultipart(
+                    client,
+                    accountA,
+                    "fake.pdf",
+                    "application/pdf",
+                    data,
+                    token));
+
+        assertStatus(
+                400,
+                uploadMultipart(
+                    client,
+                    accountA,
+                    "page.html",
+                    "text/html",
+                    data,
+                    token));
+
+        assertStatus(
+                400,
+                uploadMultipart(
+                    client,
+                    accountA,
+                    "empty.txt",
+                    "text/plain",
+                    new byte[0],
+                    token));
+
+        // Multipart uploads must require a valid CSRF token
+        assertStatus(
+                403,
+                uploadMultipart(
+                    client,
+                    accountA,
+                    "NO_CSRF.txt",
+                    "text/plain",
+                    data,
+                    null));
+
+        assertStatus(
+                403,
+                uploadMultipart(
+                    client,
+                    accountA,
+                    "INVALID_CSRF.txt",
+                    "text/plain",
+                    data,
+                    "invalid-token"));
+
+        String deletePath =
+                attachmentPath(accountA)
+                    + "/" + existing + "/delete";
+
+        assertStatus(
+                403,
+                post(
+                    client,
+                    deletePath,
+                    Map.of(),
+                    null));
+
+        assertStatus(
+                403,
+                post(
+                    client,
+                    deletePath,
+                    Map.of(),
+                    "invalid-token"));
+
+        assertEquals(before, snapshot());
+
+        assertEquals(
+                objectsBefore,
+                storedObjectCount());
+
+        deleteTestAttachment(
+                client,
+                accountA,
+                existing);
+    }
+
+    // Test 33: enforce account-wide quota under concurrent uploads
+    @Test
+    void enforcesConcurrentAttachmentQuota()
+            throws Exception {
+
+        HttpClient firstClient =
+                login(EMAIL_A, PASSWORD_A);
+
+        HttpClient secondClient =
+                login(EMAIL_A, PASSWORD_A);
+
+        AccountData anotherA = createFixture(
+                accountA.userId(),
+                "ATTACHMENT_QUOTA_APPLICATION");
+
+        long maxBytes =
+                AttachmentUploadValidator.MAX_USER_BYTES;
+
+        long originalUsage =
+                attachmentUsage(accountA.userId());
+
+        long simulatedSize =
+                maxBytes - originalUsage - 3;
+
+        assertTrue(simulatedSize > 0);
+
+        String seedKey =
+                UUID.randomUUID().toString();
+
+        // Synthetic metadata only: do not allocate a 500MB file
+        jdbc.update("""
+                INSERT INTO attachments (
+                    application_id,
+                    original_filename,
+                    object_key,
+                    content_type,
+                    size_bytes
+                )
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                anotherA.appId(),
+                "QUOTA_TEST_SEED.txt",
+                seedKey,
+                "text/plain",
+                simulatedSize);
+
+        try {
+
+            assertEquals(
+                    maxBytes - 3,
+                    attachmentUsage(accountA.userId()));
+
+            long objectsBefore =
+                    storedObjectCount();
+
+            String firstToken =
+                    csrf(
+                        firstClient,
+                        applicationPath(accountA));
+
+            String secondToken =
+                    csrf(
+                        secondClient,
+                        applicationPath(anotherA));
+
+            byte[] content =
+                    "abc".getBytes(StandardCharsets.UTF_8);
+
+            HttpResponse<String> firstResponse;
+
+            HttpResponse<String> secondResponse;
+
+            // Two sessions of the same user upload concurrently
+            try (var executor =
+                    Executors.newFixedThreadPool(2)) {
+
+                var first = executor.submit(() ->
+                        uploadMultipart(
+                            firstClient,
+                            accountA,
+                            "QUOTA_FIRST.txt",
+                            "text/plain",
+                            content,
+                            firstToken));
+
+                var second = executor.submit(() ->
+                        uploadMultipart(
+                            secondClient,
+                            anotherA,
+                            "QUOTA_SECOND.txt",
+                            "text/plain",
+                            content,
+                            secondToken));
+
+                firstResponse =
+                        first.get(40, TimeUnit.SECONDS);
+
+                secondResponse =
+                        second.get(40, TimeUnit.SECONDS);
+            }
+
+            List<Integer> statuses = List.of(
+                    firstResponse.statusCode(),
+                    secondResponse.statusCode())
+                    .stream()
+                    .sorted()
+                    .toList();
+
+            // Exactly one upload may consume the remaining quota
+            assertEquals(
+                    List.of(201, 400),
+                    statuses);
+
+            assertEquals(
+                    maxBytes,
+                    attachmentUsage(accountA.userId()));
+
+            assertEquals(
+                    objectsBefore + 1,
+                    storedObjectCount());
+
+            HttpResponse<String> rejected =
+                    firstResponse.statusCode() == 400
+                        ? firstResponse
+                        : secondResponse;
+
+            assertTrue(rejected.body().contains("500MB"));
+
+            // Identify and remove the successful upload
+            boolean firstSucceeded =
+                    firstResponse.statusCode() == 201;
+
+            AccountData winningAccount =
+                    firstSucceeded ? accountA : anotherA;
+
+            HttpClient winningClient =
+                    firstSucceeded ? firstClient : secondClient;
+
+            String winningFilename =
+                    firstSucceeded
+                        ? "QUOTA_FIRST.txt"
+                        : "QUOTA_SECOND.txt";
+
+            Long uploadedId =
+                    jdbc.queryForObject("""
+                        SELECT id
+                        FROM attachments
+                        WHERE application_id = ?
+                          AND original_filename = ?
+                        """,
+                        Long.class,
+                        winningAccount.appId(),
+                        winningFilename);
+
+            deleteTestAttachment(
+                    winningClient,
+                    winningAccount,
+                    uploadedId);
+
+            assertEquals(
+                    maxBytes - 3,
+                    attachmentUsage(accountA.userId()));
+
+        } finally {
+
+            // Remove only the synthetic quota fixture
+            jdbc.update("""
+                    DELETE FROM attachments
+                    WHERE object_key = ?
+                    """,
+                    seedKey);
+        }
+
+        assertEquals(
+                originalUsage,
+                attachmentUsage(accountA.userId()));
+    }
+
+    // Test 34: reconcile physical files after real DB rollbacks
+    @Test
+    void rollsBackAttachmentStorageChanges()
+            throws Exception {
+
+        AppUser account = userRepository
+                .findByEmail(EMAIL_A)
+                .orElseThrow();
+
+        LoginUser principal = new LoginUser(account);
+
+        var previousContext =
+                SecurityContextHolder.getContext();
+
+        var testContext =
+                SecurityContextHolder.createEmptyContext();
+
+        testContext.setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(
+                    principal,
+                    null,
+                    principal.getAuthorities()));
+
+        SecurityContextHolder.setContext(testContext);
+
+        try {
+
+            TransactionTemplate transaction =
+                    new TransactionTemplate(
+                        transactionManager);
+
+            transaction.setIsolationLevel(
+                    TransactionDefinition
+                        .ISOLATION_READ_COMMITTED);
+
+            byte[] content =
+                    "Transaction test file".getBytes(
+                        StandardCharsets.UTF_8);
+
+            var beforeUpload = snapshot();
+
+            long objectsBefore =
+                    storedObjectCount();
+
+            // Upload a real file and force database rollback
+            Path rolledBackFile =
+                    transaction.execute(status -> {
+
+                        var uploaded =
+                                attachmentService.upload(
+                                    accountA.appId(),
+                                    "ROLLBACK_UPLOAD.txt",
+                                    new java.io.ByteArrayInputStream(
+                                        content));
+
+                        Path path =
+                                storedAttachmentPath(
+                                    uploaded.id());
+
+                        assertTrue(Files.exists(path));
+
+                        status.setRollbackOnly();
+
+                        return path;
+                    });
+
+            assertNotNull(rolledBackFile);
+
+            assertFalse(
+                    Files.exists(rolledBackFile),
+                    "Rolled-back upload left a stored object.");
+
+            assertEquals(
+                    beforeUpload,
+                    snapshot());
+
+            assertEquals(
+                    objectsBefore,
+                    storedObjectCount());
+
+            // Upload another file and allow the transaction to commit
+            var uploaded = attachmentService.upload(
+                    accountA.appId(),
+                    "ROLLBACK_DELETE.txt",
+                    new java.io.ByteArrayInputStream(
+                        content));
+
+            Path stored =
+                    storedAttachmentPath(uploaded.id());
+
+            assertTrue(Files.isRegularFile(stored));
+
+            var beforeDelete = snapshot();
+
+            // Delete the metadata but force transaction rollback
+            transaction.executeWithoutResult(status -> {
+
+                attachmentService.delete(
+                        accountA.appId(),
+                        uploaded.id());
+
+                // The physical object must remain until DB commit
+                assertTrue(Files.exists(stored));
+
+                status.setRollbackOnly();
+            });
+
+            assertEquals(
+                    beforeDelete,
+                    snapshot());
+
+            assertTrue(
+                    Files.exists(stored),
+                    "Deletion rollback removed the stored object.");
+
+            assertArrayEquals(
+                    content,
+                    Files.readAllBytes(stored));
+
+            // A normal committed deletion removes the object
+            attachmentService.delete(
+                    accountA.appId(),
+                    uploaded.id());
+
+            assertFalse(Files.exists(stored));
+
+            assertEquals(
+                    beforeUpload,
+                    snapshot());
+
+            assertEquals(
+                    objectsBefore,
+                    storedObjectCount());
+
+        } finally {
+
+            SecurityContextHolder.setContext(
+                    previousContext);
+        }
+    }
+
     // Reject foreign experience IDs and application IDs
     private void rejectForeignExperienceWrites(
             HttpClient client,
@@ -4229,7 +4978,6 @@ class MultiUserIsolationIT {
         return reader;
     }
 
-
     // Create and publish an independent community fixture
     private Long publishCommunityFixture(
             HttpClient client,
@@ -4288,7 +5036,6 @@ class MultiUserIsolationIT {
 
         return experienceId;
     }
-
 
     // Read only the community panel
     private String readCommunity(
@@ -4373,6 +5120,207 @@ class MultiUserIsolationIT {
                 Long.class,
                 account.appId(),
                 title);
+    }
+
+    // Build an attachment collection path
+    private String attachmentPath(AccountData account) {
+
+        return applicationPath(account) + "/attachments";
+    }
+
+    // Send a real multipart upload with a CSRF header
+    private HttpResponse<String> uploadMultipart(
+            HttpClient client,
+            AccountData account,
+            String filename,
+            String contentType,
+            byte[] content,
+            String csrfToken)
+            throws Exception {
+
+        String boundary =
+                "JobManagerBoundary"
+                + UUID.randomUUID()
+                    .toString()
+                    .replace("-", "");
+
+        String prefix =
+                "--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; "
+                + "name=\"file\"; "
+                + "filename=\"" + filename + "\"\r\n"
+                + "Content-Type: " + contentType + "\r\n"
+                + "\r\n";
+
+        String suffix =
+                "\r\n--" + boundary + "--\r\n";
+
+        HttpRequest.Builder builder =
+                HttpRequest.newBuilder(
+                    uri(attachmentPath(account)))
+                    .timeout(Duration.ofSeconds(30))
+                    .header(
+                        "Content-Type",
+                        "multipart/form-data; boundary="
+                            + boundary);
+
+        if (csrfToken != null) {
+
+            builder.header(
+                    "X-CSRF-TOKEN",
+                    csrfToken);
+        }
+
+        HttpRequest request = builder.POST(
+                HttpRequest.BodyPublishers.concat(
+                    HttpRequest.BodyPublishers.ofString(
+                        prefix,
+                        StandardCharsets.UTF_8),
+                    HttpRequest.BodyPublishers.ofByteArray(
+                        content),
+                    HttpRequest.BodyPublishers.ofString(
+                        suffix,
+                        StandardCharsets.UTF_8)))
+                .build();
+
+        return client.send(
+                request,
+                HttpResponse.BodyHandlers.ofString(
+                    StandardCharsets.UTF_8));
+    }
+
+    // Upload a small synthetic UTF-8 file
+    private Long uploadTestAttachment(
+            HttpClient client,
+            AccountData account,
+            String filename,
+            String content)
+            throws Exception {
+
+        HttpResponse<String> response =
+                uploadMultipart(
+                    client,
+                    account,
+                    filename,
+                    "text/plain",
+                    content.getBytes(
+                        StandardCharsets.UTF_8),
+                    csrf(
+                        client,
+                        applicationPath(account)));
+
+        assertStatus(201, response);
+
+        return jdbc.queryForObject("""
+                SELECT id
+                FROM attachments
+                WHERE application_id = ?
+                  AND original_filename = ?
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                Long.class,
+                account.appId(),
+                filename);
+    }
+
+    // Resolve an object path only from trusted test metadata
+    private Path storedAttachmentPath(Long attachmentId) {
+
+        String key = jdbc.queryForObject("""
+                SELECT object_key
+                FROM attachments
+                WHERE id = ?
+                """,
+                String.class,
+                attachmentId);
+
+        assertNotNull(key);
+
+        assertEquals(
+                UUID.fromString(key).toString(),
+                key);
+
+        return TEST_STORAGE_ROOT.resolve(key);
+    }
+
+    // Count physical objects in the isolated test directory
+    private long storedObjectCount()
+            throws IOException {
+
+        try (var files = Files.list(TEST_STORAGE_ROOT)) {
+
+            return files.count();
+        }
+    }
+
+    // Calculate the real account-wide metadata usage
+    private long attachmentUsage(Long userId) {
+
+        return jdbc.queryForObject("""
+                SELECT COALESCE(SUM(f.size_bytes), 0)
+                FROM attachments f
+                JOIN applications a
+                    ON a.id = f.application_id
+                WHERE a.user_id = ?
+                """,
+                Long.class,
+                userId);
+    }
+
+    // Download binary content without text conversion
+    private HttpResponse<byte[]> downloadAttachment(
+            HttpClient client,
+            AccountData account,
+            Long attachmentId)
+            throws Exception {
+
+        HttpRequest request = HttpRequest
+                .newBuilder(uri(
+                    attachmentPath(account)
+                        + "/" + attachmentId
+                        + "/download"))
+                .timeout(Duration.ofSeconds(20))
+                .GET()
+                .build();
+
+        return client.send(
+                request,
+                HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    // Delete an attachment through its real HTTP endpoint
+    private void deleteTestAttachment(
+            HttpClient client,
+            AccountData account,
+            Long attachmentId)
+            throws Exception {
+
+        HttpResponse<String> response =
+                post(
+                    client,
+                    attachmentPath(account)
+                        + "/" + attachmentId
+                        + "/delete",
+                    Map.of(),
+                    csrf(
+                        client,
+                        applicationPath(account)));
+
+        assertStatus(302, response);
+
+        assertTrue(
+                response.headers()
+                    .firstValue("Location")
+                    .orElse("")
+                    .endsWith(
+                        applicationPath(account)
+                            + "#files"));
+
+        // Consume the success flash attribute
+        assertStatus(
+                200,
+                get(client, applicationPath(account)));
     }
 
 }

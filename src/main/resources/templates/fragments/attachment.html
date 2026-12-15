@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!-- Private attachment panel -->
+<section class="panel"
+         id="detail-panel-files"
+         role="tabpanel"
+         aria-labelledby="detail-tab-files"
+         data-detail-panel="files"
+         th:fragment="attachmentPanel"
+         hidden>
+
+    <div class="flex-between attachment-section-header">
+
+        <h2>
+            ファイル
+
+            <span id="attachmentCount"
+                  class="muted text-small"
+                  th:text="${'（' +
+                      #lists.size(attachmentList.attachments)
+                      + '）'}">
+            </span>
+        </h2>
+
+    </div>
+
+    <!-- Account-wide storage quota -->
+    <div class="attachment-quota">
+
+        <div class="flex-between">
+
+            <span class="muted text-small">
+                アカウント全体の使用容量
+            </span>
+
+            <span class="text-small"
+                  th:text="${#numbers.formatDecimal(
+                      attachmentList.usedBytes / 1048576.0,
+                      1, 2) + ' / 500 MB'}">
+            </span>
+
+        </div>
+
+        <progress class="attachment-quota-progress"
+                  aria-label="ファイル保存容量"
+                  th:max="${attachmentList.maxBytes}"
+                  th:value="${attachmentList.usedBytes}">
+        </progress>
+
+    </div>
+
+    <!-- File upload -->
+    <form method="post"
+          enctype="multipart/form-data"
+          id="attachmentUploadForm"
+          th:action="@{/applications/{id}/attachments(
+              id=${jobApplication.id})}"
+          th:attr="
+              data-return-url=@{/applications/{id}(id=${jobApplication.id})},
+              data-csrf-header=${_csrf.headerName},
+              data-csrf-token=${_csrf.token}">
+
+        <div class="attachment-drop-zone"
+             id="attachmentDropZone">
+
+            <svg viewBox="0 0 24 24"
+                 width="34"
+                 height="34"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="1.5"
+                 stroke-linecap="round"
+                 stroke-linejoin="round"
+                 aria-hidden="true">
+
+                <path d="M12 16V4M7 9l5-5 5 5"/>
+                <path d="M4 16v4h16v-4"/>
+
+            </svg>
+
+            <h3>
+                ファイルをドラッグ＆ドロップ
+            </h3>
+
+            <p class="muted text-small">
+                PDF・画像・Office・TXT・CSV
+            </p>
+
+            <p class="muted text-small">
+                1ファイル最大10MB
+            </p>
+
+            <label class="attachment-file-label"
+                   for="attachmentFile">
+
+                ファイルを選択
+
+            </label>
+
+            <input type="file"
+                   id="attachmentFile"
+                   name="file"
+                   accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx,.txt,.csv">
+
+            <p id="attachmentSelectedFile"
+               class="attachment-selected-file"
+               aria-live="polite"
+               hidden>
+            </p>
+
+            <button type="submit"
+                    class="btn btn-primary"
+                    id="attachmentUploadButton"
+                    disabled>
+
+                アップロード
+
+            </button>
+
+        </div>
+
+        <p id="attachmentUploadMessage"
+           class="attachment-upload-message"
+           role="status"
+           hidden>
+        </p>
+
+    </form>
+
+    <!-- File search -->
+    <div class="field attachment-search"
+         th:unless="${#lists.isEmpty(
+             attachmentList.attachments)}">
+
+        <input type="search"
+               id="attachmentSearch"
+               placeholder="ファイル名で検索..."
+               aria-label="ファイルを検索"
+               autocomplete="off">
+
+    </div>
+
+    <!-- Initial empty state -->
+    <div class="application-empty-state"
+         th:if="${#lists.isEmpty(
+             attachmentList.attachments)}">
+
+        <h2>ファイルはまだありません</h2>
+
+        <p>
+            履歴書、エントリーシート、求人資料などを
+            まとめて管理できます。
+        </p>
+
+    </div>
+
+    <!-- Search empty state -->
+    <div class="application-empty-state"
+         id="attachmentSearchEmpty"
+         hidden>
+
+        <h2>ファイルが見つかりませんでした</h2>
+
+        <p>別のキーワードで検索してください。</p>
+
+    </div>
+
+    <!-- Private file list -->
+    <div class="attachment-list">
+
+        <article class="attachment-row"
+                 data-attachment-row
+                 th:each="file : ${attachmentList.attachments}">
+
+            <div class="attachment-file-icon"
+                 aria-hidden="true">
+
+                <svg viewBox="0 0 24 24"
+                     width="24"
+                     height="24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.5"
+                     stroke-linecap="round"
+                     stroke-linejoin="round">
+
+                    <path d="M6 3h8l5 5v13H6Z"/>
+                    <path d="M14 3v6h5M9 13h7M9 17h7"/>
+
+                </svg>
+
+            </div>
+
+            <div class="attachment-file-info">
+
+                <h3 data-attachment-name
+                    th:text="${file.originalFilename}">
+                </h3>
+
+                <div class="attachment-file-meta">
+
+                    <span th:text="${file.sizeBytes >= 1048576
+                        ? #numbers.formatDecimal(
+                            file.sizeBytes / 1048576.0,
+                            1, 2) + ' MB'
+                        : #numbers.formatDecimal(
+                            file.sizeBytes / 1024.0,
+                            1, 1) + ' KB'}">
+                    </span>
+
+                    <span th:text="${#temporals.format(
+                        file.uploadedAt,
+                        'yyyy/MM/dd HH:mm')}">
+                    </span>
+
+                </div>
+
+            </div>
+
+            <div class="attachment-actions">
+
+                <a class="btn btn-secondary"
+                   th:href="@{/applications/{appId}/attachments/{fileId}/download(
+                       appId=${jobApplication.id},
+                       fileId=${file.id})}">
+
+                    ダウンロード
+
+                </a>
+
+                <form method="post"
+                      th:action="@{/applications/{appId}/attachments/{fileId}/delete(
+                          appId=${jobApplication.id},
+                          fileId=${file.id})}"
+                      onsubmit="return confirm('このファイルを削除しますか？');">
+
+                    <button type="submit"
+                            class="btn btn-secondary attachment-delete">
+
+                        削除
+
+                    </button>
+
+                </form>
+
+            </div>
+
+        </article>
+
+    </div>
+
+</section>
+
+</body>
+</html>

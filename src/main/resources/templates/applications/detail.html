@@ -1201,48 +1201,7 @@
             </section>
 
             <!-- Attachments tab -->
-            <section class="panel"
-                    id="detail-panel-files"
-                    role="tabpanel"
-                    aria-labelledby="detail-tab-files"
-                    data-detail-panel="files"
-                    hidden>
-
-                <div class="application-empty-state">
-
-                    <div class="empty-state-icon">
-
-                        <svg viewBox="0 0 24 24"
-                            width="30"
-                            height="30"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.5"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true">
-
-                            <path d="M8 3h7l5 5v13H4V3h4Z"/>
-
-                            <path d="M14 3v6h6M8 13h8M8 17h8"/>
-
-                        </svg>
-
-                    </div>
-
-                    <h2>ファイル</h2>
-
-                    <p>
-                        履歴書、エントリーシート、求人資料などを
-                        まとめて管理できます。
-                    </p>
-
-                    <span class="muted text-small">
-                        準備中
-                    </span>
-
-                </div>
-
+            <section th:replace="~{fragments/attachment :: attachmentPanel}">
             </section>
 
         </div>
@@ -1284,6 +1243,8 @@
 <script th:src="@{/js/experience-post.js}"></script>
 
 <script th:src="@{/js/note.js}"></script>
+
+<script th:src="@{/js/attachment.js}"></script>
 
 <script>
 
