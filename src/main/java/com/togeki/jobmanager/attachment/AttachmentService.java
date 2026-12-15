@@ -24,6 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import com.togeki.jobmanager.note.Note;
+import com.togeki.jobmanager.note.NoteRepository;
+
 @Service
 public class AttachmentService {
 
@@ -37,6 +40,7 @@ public class AttachmentService {
     private final UserRepository userRepository;
     private final StorageService storageService;
     private final AttachmentUploadValidator uploadValidator;
+    private final NoteRepository noteRepository;
 
     public AttachmentService(
             AttachmentRepository attachmentRepository,
@@ -44,7 +48,8 @@ public class AttachmentService {
             CurrentUserService currentUserService,
             UserRepository userRepository,
             StorageService storageService,
-            AttachmentUploadValidator uploadValidator) {
+            AttachmentUploadValidator uploadValidator,
+            NoteRepository noteRepository) {
 
         this.attachmentRepository = attachmentRepository;
         this.applicationService = applicationService;
@@ -52,6 +57,7 @@ public class AttachmentService {
         this.userRepository = userRepository;
         this.storageService = storageService;
         this.uploadValidator = uploadValidator;
+        this.noteRepository = noteRepository;
     }
 
 
@@ -63,6 +69,12 @@ public class AttachmentService {
             String contentType,
             long sizeBytes,
             LocalDateTime uploadedAt) {
+
+        public boolean isPreviewable() {
+
+            return AttachmentImagePreview.supports(
+                    contentType);
+        }
     }
 
 
@@ -117,21 +129,46 @@ public class AttachmentService {
     }
 
 
-    // 2. Upload a private attachment
+
+    // 2. Upload a standalone private attachment
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AttachmentView upload(
             Long applicationId,
             String originalFilename,
             InputStream input) {
 
+        return upload(
+                applicationId,
+                null,
+                originalFilename,
+                input);
+    }
+
+
+    // Upload a private attachment with an optional note
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public AttachmentView upload(
+            Long applicationId,
+            Long noteId,
+            String originalFilename,
+            InputStream input) {
+
         Long userId =
                 currentUserService.requireUserId();
+
 
         // Serialize uploads and deletions for this account
         lockAccount(userId);
 
         Application application =
                 applicationService.findById(applicationId);
+        // Validate and lock the optional note before writing a file
+        Note note = noteId == null
+                ? null
+                : findOwnedNoteForUpdate(
+                    applicationId,
+                    noteId,
+                    userId);
 
         // Validate the actual file data
         AttachmentUploadValidator.ValidatedUpload upload;
@@ -200,6 +237,11 @@ public class AttachmentService {
                     objectKey,
                     upload.contentType(),
                     upload.sizeBytes());
+
+        if (note != null) {
+
+            attachment.setNote(note);
+        }
 
         return toView(
                 attachmentRepository
@@ -303,6 +345,111 @@ public class AttachmentService {
         attachmentRepository.flush();
     }
 
+    // 5. Associate an existing attachment with an owned note
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void linkToNote(
+            Long applicationId,
+            Long attachmentId,
+            Long noteId) {
+
+        Long userId =
+                currentUserService.requireUserId();
+
+        lockAccount(userId);
+
+        applicationService.findById(applicationId);
+
+        // Lock the note before locking the attachment
+        Note note = findOwnedNoteForUpdate(
+                applicationId,
+                noteId,
+                userId);
+
+        Attachment attachment =
+                attachmentRepository.findOwnedForUpdate(
+                    attachmentId,
+                    applicationId,
+                    userId)
+                    .orElseThrow(this::attachmentNotFound);
+
+        if (attachment.getNote() != null) {
+
+            if (attachment.getNote().getId().equals(noteId)) {
+
+                // Linking to the same note is idempotent
+                return;
+            }
+
+            throw new IllegalStateException(
+                    "このファイルは別のノートに関連付けられています。"
+                    + "先に関連付けを解除してください。");
+        }
+
+        attachment.setNote(note);
+
+        attachmentRepository.saveAndFlush(attachment);
+    }
+
+
+    // 6. Remove a note association without deleting the file
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void unlinkFromNote(
+            Long applicationId,
+            Long attachmentId,
+            Long noteId) {
+
+        Long userId =
+                currentUserService.requireUserId();
+
+        lockAccount(userId);
+
+        applicationService.findById(applicationId);
+
+        findOwnedNoteForUpdate(
+                applicationId,
+                noteId,
+                userId);
+
+        Attachment attachment =
+                attachmentRepository.findOwnedForUpdate(
+                    attachmentId,
+                    applicationId,
+                    userId)
+                    .orElseThrow(this::attachmentNotFound);
+
+        if (attachment.getNote() == null) {
+
+            return;
+        }
+
+        // Reject a stale request targeting another association
+        if (!attachment.getNote().getId().equals(noteId)) {
+
+            throw new IllegalStateException(
+                    "ファイルの関連付けが変更されています。"
+                    + "ページを再読み込みしてください。");
+        }
+
+        attachment.setNote(null);
+
+        attachmentRepository.saveAndFlush(attachment);
+    }
+
+
+    // Verify note ownership and acquire its database lock
+    private Note findOwnedNoteForUpdate(
+            Long applicationId,
+            Long noteId,
+            Long userId) {
+
+        return noteRepository.findOwnedForUpdate(
+                noteId,
+                applicationId,
+                userId)
+                .orElseThrow(() ->
+                    new NoSuchElementException(
+                        "Note not found."));
+    }
 
     // Acquire the database lock for the current account
     private void lockAccount(Long userId) {
@@ -353,7 +500,6 @@ public class AttachmentService {
                     }
                 });
     }
-
 
     // Delete an existing object only when its metadata is removed
     private void registerDeletionCleanup(

@@ -3813,3 +3813,189 @@ a.calendar-day:hover {
         padding: 20px 12px;
     }
 }
+
+/* Note attachments */
+
+.note-attachment-section {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+
+.note-attachment-header {
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.note-attachment-header h4 {
+    margin: 0;
+    font-size: 13px;
+}
+
+.note-attachment-header .btn {
+    font-size: 12px;
+}
+
+.note-attachment-list {
+    display: grid;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.note-attachment-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    border-radius: 7px;
+    background: #f8fafc;
+}
+
+.note-attachment-info {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    gap: 8px;
+}
+
+.note-attachment-info > svg {
+    flex-shrink: 0;
+    color: var(--muted);
+}
+
+.note-attachment-name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 2px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.note-attachment-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.note-attachment-actions .btn {
+    font-size: 12px;
+}
+
+.note-attachment-actions form {
+    margin: 0;
+}
+
+.attachment-linked-label {
+    color: var(--primary);
+}
+
+/* Add attachment dialog */
+
+.note-attachment-modal {
+    width: min(620px, calc(100% - 32px));
+}
+
+.note-attachment-form-section {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+}
+
+.note-attachment-form-section h3 {
+    margin: 0 0 12px;
+    font-size: 14px;
+}
+
+.note-attachment-form-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 12px;
+}
+
+.note-attachment-form-actions .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.note-attachment-paste-zone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 20px 12px;
+    border: 1.5px dashed #cbd5e1;
+    border-radius: var(--radius);
+    background: #f8fafc;
+    text-align: center;
+}
+
+.note-attachment-paste-zone:focus {
+    border-color: var(--primary);
+    outline: 2px solid #bfdbfe;
+    background: #eff6ff;
+}
+
+.note-attachment-paste-zone > svg {
+    color: var(--muted);
+}
+
+.note-attachment-paste-zone p {
+    margin: 0;
+}
+
+#noteAttachmentFile {
+    max-width: 100%;
+    font-size: 13px;
+}
+
+/* Protected image preview */
+
+.attachment-preview-modal {
+    width: min(940px, calc(100% - 32px));
+}
+
+.attachment-preview-body {
+    text-align: center;
+}
+
+.attachment-preview-filename {
+    margin: 0 0 12px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+#attachmentPreviewImage {
+    display: block;
+    max-width: 100%;
+    max-height: 65dvh;
+    margin: 0 auto;
+    border-radius: 6px;
+    object-fit: contain;
+}
+
+.note-attachment-modal [hidden],
+.attachment-preview-modal [hidden] {
+    display: none !important;
+}
+
+@media (max-width: 640px) {
+
+    .note-attachment-row {
+        flex-wrap: wrap;
+    }
+
+    .note-attachment-info {
+        flex-basis: 100%;
+    }
+
+    .note-attachment-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    .note-attachment-paste-zone {
+        padding: 16px 10px;
+    }
+}

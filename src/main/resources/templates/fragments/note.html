@@ -96,9 +96,11 @@
         <article class="note-card"
                  data-note-card
                  th:each="note : ${notes}"
-                 th:attr="data-edit-action=@{/applications/{appId}/notes/{noteId}(
-                     appId=${jobApplication.id},
-                     noteId=${note.id})}">
+                 th:attr="
+                     data-note-id=${note.id},
+                     data-edit-action=@{/applications/{appId}/notes/{noteId}(
+                         appId=${jobApplication.id},
+                         noteId=${note.id})}">
 
             <div class="flex-between">
 
@@ -154,6 +156,123 @@
 
             </details>
 
+            <!-- Attachments associated with this note -->
+            <div class="note-attachment-section"
+                 th:with="linkedFiles=${noteAttachments.get(note.id)}">
+
+                <div class="flex-between note-attachment-header">
+
+                    <h4>
+                        添付ファイル
+                        <span class="muted"
+                              th:text="${'（' + #lists.size(linkedFiles) + '）'}">
+                        </span>
+                    </h4>
+
+                    <button type="button"
+                            class="btn btn-secondary"
+                            data-open-note-attachment
+                            th:attr="
+                                data-target-note-id=${note.id},
+                                data-target-note-title=${note.title}">
+
+                        ＋ 添付ファイルを追加
+
+                    </button>
+
+                </div>
+
+                <div class="note-attachment-list">
+
+                    <div class="note-attachment-row"
+                         th:each="file : ${linkedFiles}">
+
+                        <div class="note-attachment-info">
+
+                            <svg viewBox="0 0 24 24"
+                                 width="20"
+                                 height="20"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="1.5"
+                                 stroke-linecap="round"
+                                 stroke-linejoin="round"
+                                 aria-hidden="true">
+
+                                <path d="M21 11.5 12 20.5a5 5 0 0 1-7-7L15 3.5a3.5 3.5 0 0 1 5 5L10 18.5a2 2 0 0 1-3-3L16 6.5"/>
+
+                            </svg>
+
+                            <div class="note-attachment-name">
+
+                                <span th:text="${file.originalFilename}">
+                                </span>
+
+                                <span class="muted text-small"
+                                      th:text="${file.sizeBytes >= 1048576
+                                          ? #numbers.formatDecimal(
+                                              file.sizeBytes / 1048576.0,
+                                              1, 2) + ' MB'
+                                          : #numbers.formatDecimal(
+                                              file.sizeBytes / 1024.0,
+                                              1, 1) + ' KB'}">
+                                </span>
+
+                            </div>
+
+                        </div>
+
+                        <div class="note-attachment-actions">
+
+                            <button type="button"
+                                    class="btn btn-secondary"
+                                    th:if="${file.previewable}"
+                                    th:attr="
+                                        data-preview-url=@{/applications/{appId}/attachments/{fileId}/preview(
+                                            appId=${jobApplication.id},
+                                            fileId=${file.id})},
+                                        data-preview-name=${file.originalFilename}">
+
+                                プレビュー
+
+                            </button>
+
+                            <a class="btn btn-secondary"
+                               th:href="@{/applications/{appId}/attachments/{fileId}/download(
+                                   appId=${jobApplication.id},
+                                   fileId=${file.id})}">
+
+                                ダウンロード
+
+                            </a>
+
+                            <form method="post"
+                                  th:action="@{/applications/{appId}/attachments/{fileId}/unlink(
+                                      appId=${jobApplication.id},
+                                      fileId=${file.id})}"
+                                  onsubmit="return confirm('関連付けを解除しますか？ファイルは削除されません。');">
+
+                                <input type="hidden"
+                                       name="noteId"
+                                       th:value="${note.id}">
+
+                                <button type="submit"
+                                        class="btn btn-secondary">
+
+                                    解除
+
+                                </button>
+
+                            </form>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
             <div class="note-actions button-group">
 
                 <button type="button"
@@ -168,7 +287,7 @@
                       th:action="@{/applications/{appId}/notes/{noteId}/delete(
                           appId=${jobApplication.id},
                           noteId=${note.id})}"
-                      onsubmit="return confirm('このノートを削除しますか？');">
+                      onsubmit="return confirm('このノートを削除しますか？関連付けられたファイルは削除されません。');">
 
                     <button type="submit"
                             class="btn btn-secondary note-delete">

@@ -31,7 +31,11 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
+
+import com.togeki.jobmanager.note.NoteRepository;
 
 @ExtendWith(MockitoExtension.class)
 class AttachmentServiceTest {
@@ -67,6 +71,9 @@ class AttachmentServiceTest {
     @Mock
     private AppUser user;
 
+    @Mock
+    private NoteRepository noteRepository;
+
     private AttachmentService service;
 
 
@@ -79,7 +86,8 @@ class AttachmentServiceTest {
                 currentUserService,
                 userRepository,
                 storageService,
-                new AttachmentUploadValidator());
+                new AttachmentUploadValidator(),
+                noteRepository);
 
         // Simulate transaction synchronization for unit tests
         TransactionSynchronizationManager

@@ -547,9 +547,10 @@ public class ApplicationController {
         }
 
         // Load private notes belonging to this application
-        model.addAttribute(
-                "notes",
-                noteService.findByApplicationId(id));
+        var notes =
+                noteService.findByApplicationId(id);
+
+        model.addAttribute("notes", notes);
 
         // Preserve submitted values after validation errors
         if (!model.containsAttribute("noteForm")) {
@@ -559,11 +560,50 @@ public class ApplicationController {
                     new NoteForm());
         }
 
+
         // Load private files and account-wide storage usage
+        var attachmentList =
+                attachmentService.findByApplicationId(id);
+
         model.addAttribute(
                 "attachmentList",
-                attachmentService.findByApplicationId(id));
-                
+                attachmentList);
+
+        // Group already-loaded attachments by their owned note
+        Map<Long, List<AttachmentService.AttachmentView>>
+                noteAttachments = new LinkedHashMap<>();
+
+        for (var note : notes) {
+
+            noteAttachments.put(
+                    note.id(),
+                    new ArrayList<>());
+        }
+
+        for (var file : attachmentList.attachments()) {
+
+            if (file.noteId() != null
+                    && noteAttachments.containsKey(file.noteId())) {
+
+                noteAttachments
+                        .get(file.noteId())
+                        .add(file);
+            }
+        }
+
+        model.addAttribute(
+                "noteAttachments",
+                noteAttachments);
+
+        // Only unlinked files can be added to another note
+        model.addAttribute(
+                "unlinkedAttachments",
+                attachmentList.attachments()
+                        .stream()
+                        .filter(file -> file.noteId() == null)
+                        .toList());
+
+
         return "applications/detail";
 
     }

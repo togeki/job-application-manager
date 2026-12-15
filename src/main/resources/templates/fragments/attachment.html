@@ -215,11 +215,31 @@
                         'yyyy/MM/dd HH:mm')}">
                     </span>
 
+                    <span class="attachment-linked-label"
+                          th:if="${file.noteId != null}">
+
+                        ノートに関連付け済み
+
+                    </span>
+
                 </div>
 
             </div>
 
             <div class="attachment-actions">
+                
+                <button type="button"
+                        class="btn btn-secondary"
+                        th:if="${file.previewable}"
+                        th:attr="
+                            data-preview-url=@{/applications/{appId}/attachments/{fileId}/preview(
+                                appId=${jobApplication.id},
+                                fileId=${file.id})},
+                            data-preview-name=${file.originalFilename}">
+
+                    プレビュー
+
+                </button>
 
                 <a class="btn btn-secondary"
                    th:href="@{/applications/{appId}/attachments/{fileId}/download(

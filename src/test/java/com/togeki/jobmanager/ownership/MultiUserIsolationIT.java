@@ -74,6 +74,13 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.TransactionDefinition;
 
+import java.awt.image.BufferedImage;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+
+import javax.imageio.ImageIO;
+
 @SpringBootTest(
     classes = JobApplicationManagerApplication.class,
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -4566,6 +4573,712 @@ class MultiUserIsolationIT {
         }
     }
 
+    // Test 35: manage note associations without duplicating files
+    @Test
+    void managesAttachmentNoteAssociations()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        Long firstNote = createPrivateNote(
+                client,
+                accountA,
+                "LINK_NOTE_FIRST",
+                "First note");
+
+        Long secondNote = createPrivateNote(
+                client,
+                accountA,
+                "LINK_NOTE_SECOND",
+                "Second note");
+
+        Long fileId = uploadTestAttachment(
+                client,
+                accountA,
+                "LINK_EXISTING_FILE.txt",
+                "Original file content");
+
+        Path stored =
+                storedAttachmentPath(fileId);
+
+        long usageBefore =
+                attachmentUsage(accountA.userId());
+
+        long objectsBefore =
+                storedObjectCount();
+
+        assertNull(attachedNoteId(fileId));
+
+        // Link an existing file
+        changeAttachmentLink(
+                client, accountA,
+                fileId, firstNote, "link");
+
+        assertEquals(
+                firstNote,
+                attachedNoteId(fileId));
+
+        // Repeating the same operation is safe
+        changeAttachmentLink(
+                client, accountA,
+                fileId, firstNote, "link");
+
+        assertEquals(
+                firstNote,
+                attachedNoteId(fileId));
+
+        // Do not silently move a linked file to another note
+        changeAttachmentLink(
+                client, accountA,
+                fileId, secondNote, "link");
+
+        assertEquals(
+                firstNote,
+                attachedNoteId(fileId));
+
+        // Reject stale unlink requests
+        changeAttachmentLink(
+                client, accountA,
+                fileId, secondNote, "unlink");
+
+        assertEquals(
+                firstNote,
+                attachedNoteId(fileId));
+
+        // Remove the association while retaining the file
+        changeAttachmentLink(
+                client, accountA,
+                fileId, firstNote, "unlink");
+
+        assertNull(attachedNoteId(fileId));
+
+        assertEquals(
+                usageBefore,
+                attachmentUsage(accountA.userId()));
+
+        assertEquals(
+                objectsBefore,
+                storedObjectCount());
+
+        assertTrue(Files.isRegularFile(stored));
+
+        // Link the existing file to the second note
+        changeAttachmentLink(
+                client, accountA,
+                fileId, secondNote, "link");
+
+        assertEquals(
+                secondNote,
+                attachedNoteId(fileId));
+
+        // Deleting a note must preserve its attachments
+        assertNoteRedirect(
+                accountA,
+                post(
+                    client,
+                    notePath(accountA)
+                        + "/" + secondNote + "/delete",
+                    Map.of(),
+                    csrf(client, applicationPath(accountA))));
+
+        assertStatus(
+                200,
+                get(client, applicationPath(accountA)));
+
+        assertNull(attachedNoteId(fileId));
+
+        assertTrue(Files.isRegularFile(stored));
+
+        assertEquals(
+                "Original file content",
+                Files.readString(stored));
+
+        assertEquals(
+                usageBefore,
+                attachmentUsage(accountA.userId()));
+
+        assertEquals(
+                objectsBefore,
+                storedObjectCount());
+
+        assertEquals(
+                200,
+                downloadAttachment(
+                    client, accountA, fileId)
+                    .statusCode());
+
+        deleteTestAttachment(
+                client, accountA, fileId);
+    }
+
+    // Test 36: upload a file directly into an owned note
+    @Test
+    void uploadsAttachmentWithNote()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        Long noteId = createPrivateNote(
+                client,
+                accountA,
+                "LINKED_UPLOAD_NOTE",
+                "Keep this note content");
+
+        long usageBefore =
+                attachmentUsage(accountA.userId());
+
+        long objectsBefore =
+                storedObjectCount();
+
+        byte[] content =
+                "Linked attachment content".getBytes(
+                    StandardCharsets.UTF_8);
+
+        assertStatus(
+                201,
+                uploadMultipart(
+                    client,
+                    accountA,
+                    "LINKED_UPLOAD.txt",
+                    "text/plain",
+                    content,
+                    csrf(client, applicationPath(accountA)),
+                    noteId));
+
+        Long attachmentId = jdbc.queryForObject("""
+                SELECT id
+                FROM attachments
+                WHERE application_id = ?
+                  AND original_filename = ?
+                """,
+                Long.class,
+                accountA.appId(),
+                "LINKED_UPLOAD.txt");
+
+        assertEquals(
+                noteId,
+                attachedNoteId(attachmentId));
+
+        Path stored =
+                storedAttachmentPath(attachmentId);
+
+        assertArrayEquals(
+                content,
+                Files.readAllBytes(stored));
+
+        assertEquals(
+                usageBefore + content.length,
+                attachmentUsage(accountA.userId()));
+
+        assertEquals(
+                objectsBefore + 1,
+                storedObjectCount());
+
+        // Deleting the attachment must not delete the note
+        deleteTestAttachment(
+                client,
+                accountA,
+                attachmentId);
+
+        assertFalse(Files.exists(stored));
+
+        assertEquals(
+                "Keep this note content",
+                jdbc.queryForObject("""
+                    SELECT content
+                    FROM notes
+                    WHERE id = ?
+                    """,
+                    String.class,
+                    noteId));
+
+        assertEquals(
+                usageBefore,
+                attachmentUsage(accountA.userId()));
+
+        assertEquals(
+                objectsBefore,
+                storedObjectCount());
+    }
+
+    // Test 37: reject unauthorized attachment associations
+    @Test
+    void protectsAttachmentNoteAssociations()
+            throws Exception {
+
+        HttpClient clientA =
+                login(EMAIL_A, PASSWORD_A);
+
+        HttpClient clientB =
+                login(EMAIL_B, PASSWORD_B);
+
+        Long noteA = createPrivateNote(
+                clientA, accountA,
+                "LINK_OWNER_A", "Private note A");
+
+        Long noteB = createPrivateNote(
+                clientB, accountB,
+                "LINK_OWNER_B", "Private note B");
+
+        Long fileA = uploadTestAttachment(
+                clientA, accountA,
+                "LINK_OWNER_A.txt", "Private file A");
+
+        Long fileB = uploadTestAttachment(
+                clientB, accountB,
+                "LINK_OWNER_B.txt", "Private file B");
+
+        AccountData anotherA = createFixture(
+                accountA.userId(),
+                "LINK_OTHER_APPLICATION");
+
+        Long otherNote = createPrivateNote(
+                clientA, anotherA,
+                "LINK_OTHER_NOTE", "Another application");
+
+        changeAttachmentLink(
+                clientA, accountA,
+                fileA, noteA, "link");
+
+        changeAttachmentLink(
+                clientB, accountB,
+                fileB, noteB, "link");
+
+        var before = snapshot();
+
+        long objectsBefore =
+                storedObjectCount();
+
+        String token =
+                csrf(clientA, applicationPath(accountA));
+
+        String pathA =
+                attachmentPath(accountA) + "/" + fileA;
+
+        String pathB =
+                attachmentPath(accountB) + "/" + fileB;
+
+        for (String action : List.of("link", "unlink")) {
+
+            // Reject another user's application
+            assertStatus(
+                    404,
+                    post(
+                        clientA,
+                        pathB + "/" + action,
+                        Map.of("noteId", noteB.toString()),
+                        token));
+
+            // Reject a foreign attachment ID
+            assertStatus(
+                    404,
+                    post(
+                        clientA,
+                        attachmentPath(accountA)
+                            + "/" + fileB
+                            + "/" + action,
+                        Map.of("noteId", noteA.toString()),
+                        token));
+
+            // Reject a foreign note ID
+            assertStatus(
+                    404,
+                    post(
+                        clientA,
+                        pathA + "/" + action,
+                        Map.of("noteId", noteB.toString()),
+                        token));
+
+            // Reject another application of the same user
+            assertStatus(
+                    404,
+                    post(
+                        clientA,
+                        pathA + "/" + action,
+                        Map.of("noteId", otherNote.toString()),
+                        token));
+
+            // Reject missing and invalid CSRF tokens
+            assertStatus(
+                    403,
+                    post(
+                        clientA,
+                        pathA + "/" + action,
+                        Map.of("noteId", noteA.toString()),
+                        null));
+
+            assertStatus(
+                    403,
+                    post(
+                        clientA,
+                        pathA + "/" + action,
+                        Map.of("noteId", noteA.toString()),
+                        "invalid-token"));
+        }
+
+        // Reject uploads targeting foreign or missing notes
+        for (Long invalidNote : List.of(
+                noteB, otherNote, Long.MAX_VALUE)) {
+
+            assertStatus(
+                    404,
+                    uploadMultipart(
+                        clientA,
+                        accountA,
+                        "FORBIDDEN_LINK_UPLOAD.txt",
+                        "text/plain",
+                        "Forbidden".getBytes(
+                            StandardCharsets.UTF_8),
+                        token,
+                        invalidNote));
+        }
+
+        // Reject linked multipart uploads without CSRF
+        assertStatus(
+                403,
+                uploadMultipart(
+                    clientA,
+                    accountA,
+                    "LINK_UPLOAD_NO_CSRF.txt",
+                    "text/plain",
+                    "Forbidden".getBytes(
+                        StandardCharsets.UTF_8),
+                    null,
+                    noteA));
+
+        assertEquals(before, snapshot());
+
+        assertEquals(
+                objectsBefore,
+                storedObjectCount());
+
+        assertEquals(
+                noteA,
+                attachedNoteId(fileA));
+
+        assertEquals(
+                noteB,
+                attachedNoteId(fileB));
+
+        deleteTestAttachment(
+                clientA, accountA, fileA);
+
+        deleteTestAttachment(
+                clientB, accountB, fileB);
+    }
+
+    // Test 38: display note attachments and protect image previews
+    @Test
+    void displaysAndProtectsNoteImagePreviews()
+            throws Exception {
+
+        HttpClient clientA =
+                login(EMAIL_A, PASSWORD_A);
+
+        HttpClient clientB =
+                login(EMAIL_B, PASSWORD_B);
+
+        Long noteA = createPrivateNote(
+                clientA,
+                accountA,
+                "PREVIEW_NOTE_A",
+                "Private image note");
+
+        Long otherNote = createPrivateNote(
+                clientA,
+                accountA,
+                "PREVIEW_NOTE_OTHER",
+                "Unrelated note");
+
+        byte[] original =
+                createTestPng();
+
+        String filename =
+                "PREVIEW_PRIVATE_IMAGE.png";
+
+        assertStatus(
+                201,
+                uploadMultipart(
+                    clientA,
+                    accountA,
+                    filename,
+                    "image/png",
+                    original,
+                    csrf(clientA, applicationPath(accountA)),
+                    noteA));
+
+        Long fileId = jdbc.queryForObject("""
+                SELECT id
+                FROM attachments
+                WHERE application_id = ?
+                  AND original_filename = ?
+                """,
+                Long.class,
+                accountA.appId(),
+                filename);
+
+        Path stored =
+                storedAttachmentPath(fileId);
+
+        assertEquals(
+                noteA,
+                attachedNoteId(fileId));
+
+        HttpResponse<String> detail =
+                get(clientA, applicationPath(accountA));
+
+        assertStatus(200, detail);
+
+        String targetCard =
+                extractNoteCard(
+                    detail.body(),
+                    noteA);
+
+        String unrelatedCard =
+                extractNoteCard(
+                    detail.body(),
+                    otherNote);
+
+        // The file appears only in its associated note card
+        assertTrue(targetCard.contains(filename));
+
+        assertFalse(unrelatedCard.contains(filename));
+
+        assertTrue(
+                targetCard.contains(
+                    attachmentPath(accountA)
+                        + "/" + fileId
+                        + "/preview"));
+
+        assertFalse(detail.body().contains(
+                stored.getFileName().toString()));
+
+        var before = snapshot();
+
+        long objectsBefore =
+                storedObjectCount();
+
+        HttpResponse<byte[]> preview =
+                previewAttachment(
+                    clientA,
+                    accountA,
+                    fileId);
+
+        assertEquals(
+                200,
+                preview.statusCode());
+
+        assertEquals(
+                "image/png",
+                preview.headers()
+                    .firstValue("Content-Type")
+                    .orElse(""));
+
+        assertTrue(
+                preview.headers()
+                    .firstValue("Cache-Control")
+                    .orElse("")
+                    .contains("no-store"));
+
+        assertEquals(
+                "nosniff",
+                preview.headers()
+                    .firstValue("X-Content-Type-Options")
+                    .orElse(""));
+
+        assertTrue(
+                preview.headers()
+                    .firstValue("Content-Disposition")
+                    .orElse("")
+                    .startsWith("inline"));
+
+        BufferedImage decoded =
+                ImageIO.read(
+                    new ByteArrayInputStream(
+                        preview.body()));
+
+        assertNotNull(decoded);
+
+        assertEquals(320, decoded.getWidth());
+        assertEquals(180, decoded.getHeight());
+
+        decoded.flush();
+
+        // Another user cannot preview this image
+        assertEquals(
+                404,
+                previewAttachment(
+                    clientB, accountA, fileId)
+                    .statusCode());
+
+        assertEquals(
+                404,
+                previewAttachment(
+                    clientB, accountB, fileId)
+                    .statusCode());
+
+        // An unauthenticated request cannot preview it
+        assertEquals(
+                302,
+                previewAttachment(
+                    newClient(), accountA, fileId)
+                    .statusCode());
+
+        // Previewing must not modify the original data
+        assertEquals(before, snapshot());
+
+        assertEquals(
+                objectsBefore,
+                storedObjectCount());
+
+        assertArrayEquals(
+                original,
+                Files.readAllBytes(stored));
+
+        assertArrayEquals(
+                original,
+                downloadAttachment(
+                    clientA,
+                    accountA,
+                    fileId)
+                    .body());
+
+        // Unlink the image without deleting it
+        changeAttachmentLink(
+                clientA,
+                accountA,
+                fileId,
+                noteA,
+                "unlink");
+
+        assertNull(attachedNoteId(fileId));
+
+        detail = get(
+                clientA,
+                applicationPath(accountA));
+
+        assertStatus(200, detail);
+
+        assertFalse(
+                extractNoteCard(
+                    detail.body(), noteA)
+                    .contains(filename));
+
+        // The image is still available from the files tab
+        assertEquals(
+                200,
+                previewAttachment(
+                    clientA, accountA, fileId)
+                    .statusCode());
+
+        deleteTestAttachment(
+                clientA, accountA, fileId);
+
+        assertEquals(
+                404,
+                previewAttachment(
+                    clientA, accountA, fileId)
+                    .statusCode());
+    }
+
+    // Test 39: reject unsupported and malformed image previews
+    @Test
+    void rejectsInvalidAttachmentPreviews()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        Long textId =
+                uploadTestAttachment(
+                    client,
+                    accountA,
+                    "PREVIEW_TEXT.txt",
+                    "Normal text attachment");
+
+        // A file may pass signature validation but fail image decoding
+        byte[] incompletePng = {
+            (byte) 0x89,
+            0x50, 0x4E, 0x47,
+            0x0D, 0x0A, 0x1A, 0x0A
+        };
+
+        assertStatus(
+                201,
+                uploadMultipart(
+                    client,
+                    accountA,
+                    "PREVIEW_BROKEN.png",
+                    "image/png",
+                    incompletePng,
+                    csrf(client, applicationPath(accountA))));
+
+        Long brokenId = jdbc.queryForObject("""
+                SELECT id
+                FROM attachments
+                WHERE application_id = ?
+                  AND original_filename = ?
+                """,
+                Long.class,
+                accountA.appId(),
+                "PREVIEW_BROKEN.png");
+
+        var before =
+                snapshot();
+
+        long objectsBefore =
+                storedObjectCount();
+
+        assertEquals(
+                422,
+                previewAttachment(
+                    client,
+                    accountA,
+                    textId)
+                    .statusCode());
+
+        assertEquals(
+                422,
+                previewAttachment(
+                    client,
+                    accountA,
+                    brokenId)
+                    .statusCode());
+
+        assertEquals(
+                before,
+                snapshot());
+
+        assertEquals(
+                objectsBefore,
+                storedObjectCount());
+
+        // Rejected previews must not remove the original files
+        assertEquals(
+                200,
+                downloadAttachment(
+                    client,
+                    accountA,
+                    textId)
+                    .statusCode());
+
+        assertEquals(
+                200,
+                downloadAttachment(
+                    client,
+                    accountA,
+                    brokenId)
+                    .statusCode());
+
+        deleteTestAttachment(
+                client, accountA, textId);
+
+        deleteTestAttachment(
+                client, accountA, brokenId);
+    }
+
     // Reject foreign experience IDs and application IDs
     private void rejectForeignExperienceWrites(
             HttpClient client,
@@ -5138,14 +5851,42 @@ class MultiUserIsolationIT {
             String csrfToken)
             throws Exception {
 
+        return uploadMultipart(
+                client,
+                account,
+                filename,
+                contentType,
+                content,
+                csrfToken,
+                null);
+    }
+
+    private HttpResponse<String> uploadMultipart(
+            HttpClient client,
+            AccountData account,
+            String filename,
+            String contentType,
+            byte[] content,
+            String csrfToken,
+            Long noteId)
+            throws Exception {
+
         String boundary =
                 "JobManagerBoundary"
                 + UUID.randomUUID()
                     .toString()
                     .replace("-", "");
 
+        String notePart = noteId == null
+                ? ""
+                : "--" + boundary + "\r\n"
+                    + "Content-Disposition: form-data; "
+                    + "name=\"noteId\"\r\n\r\n"
+                    + noteId + "\r\n";
+
         String prefix =
-                "--" + boundary + "\r\n"
+                notePart
+                + "--" + boundary + "\r\n"
                 + "Content-Disposition: form-data; "
                 + "name=\"file\"; "
                 + "filename=\"" + filename + "\"\r\n"
@@ -5321,6 +6062,113 @@ class MultiUserIsolationIT {
         assertStatus(
                 200,
                 get(client, applicationPath(account)));
+    }
+
+    // Read the current note association of an attachment
+    private Long attachedNoteId(Long attachmentId) {
+
+        return jdbc.queryForObject("""
+                SELECT note_id
+                FROM attachments
+                WHERE id = ?
+                """,
+                Long.class,
+                attachmentId);
+    }
+
+    // Change an attachment association through HTTP
+    private void changeAttachmentLink(
+            HttpClient client,
+            AccountData account,
+            Long attachmentId,
+            Long noteId,
+            String action)
+            throws Exception {
+
+        assertNoteRedirect(
+                account,
+                post(
+                    client,
+                    attachmentPath(account)
+                        + "/" + attachmentId
+                        + "/" + action,
+                    Map.of("noteId", noteId.toString()),
+                    csrf(client, applicationPath(account))));
+
+        assertStatus(
+                200,
+                get(client, applicationPath(account)));
+    }
+
+    // Request an image preview through the real HTTP endpoint
+    private HttpResponse<byte[]> previewAttachment(
+            HttpClient client,
+            AccountData account,
+            Long attachmentId)
+            throws Exception {
+
+        HttpRequest request =
+                HttpRequest.newBuilder(
+                    uri(
+                        attachmentPath(account)
+                            + "/" + attachmentId
+                            + "/preview"))
+                    .timeout(Duration.ofSeconds(20))
+                    .GET()
+                    .build();
+
+        return client.send(
+                request,
+                HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+
+    // Generate a valid PNG without using personal image files
+    private byte[] createTestPng()
+            throws IOException {
+
+        BufferedImage image =
+                new BufferedImage(
+                    320,
+                    180,
+                    BufferedImage.TYPE_INT_RGB);
+
+        ByteArrayOutputStream output =
+                new ByteArrayOutputStream();
+
+        try {
+
+            assertTrue(
+                    ImageIO.write(
+                        image, "png", output));
+
+            return output.toByteArray();
+
+        } finally {
+
+            image.flush();
+        }
+    }
+
+
+    // Extract one note card from the detail page
+    private String extractNoteCard(
+            String html,
+            Long noteId) {
+
+        int start = html.indexOf(
+                "data-note-id=\"" + noteId + "\"");
+
+        assertTrue(
+                start >= 0,
+                "Note card was not rendered.");
+
+        int end = html.indexOf(
+                "</article>", start);
+
+        assertTrue(end > start);
+
+        return html.substring(start, end);
     }
 
 }

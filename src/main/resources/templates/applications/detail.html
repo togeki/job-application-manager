@@ -1234,6 +1234,10 @@
 <div th:replace="~{fragments/note :: noteDialog}">
 </div>
 
+<!-- Note attachment and image preview dialogs -->
+<div th:replace="~{fragments/note-attachment :: attachmentDialogs}">
+</div>
+
 <script th:src="@{/js/activity-order.js}"></script>
 
 <script th:src="@{/js/application-detail-tabs.js}"></script>
@@ -1245,6 +1249,8 @@
 <script th:src="@{/js/note.js}"></script>
 
 <script th:src="@{/js/attachment.js}"></script>
+
+<script th:src="@{/js/note-attachment.js}"></script>
 
 <script>
 

@@ -47,6 +47,7 @@ public class AttachmentController {
     @ResponseBody
     public ResponseEntity<String> upload(
             @PathVariable Long applicationId,
+            @RequestParam(required = false) Long noteId,
             @RequestParam("file") MultipartFile file) {
 
         try {
@@ -71,6 +72,7 @@ public class AttachmentController {
 
                 attachmentService.upload(
                         applicationId,
+                        noteId,
                         file.getOriginalFilename(),
                         input);
             }
@@ -83,7 +85,7 @@ public class AttachmentController {
 
             return uploadResponse(
                     HttpStatus.NOT_FOUND,
-                    "応募情報が見つかりません。");
+                    "応募情報またはノートが見つかりません。");
 
         } catch (IllegalArgumentException ex) {
 
@@ -151,6 +153,60 @@ public class AttachmentController {
         }
     }
 
+    // Return a re-encoded preview of an owned image
+    @GetMapping("/{attachmentId}/preview")
+    public ResponseEntity<byte[]> preview(
+            @PathVariable Long applicationId,
+            @PathVariable Long attachmentId) {
+
+        try {
+
+            // Reuse the existing ownership and storage checks
+            var download = attachmentService.download(
+                    applicationId,
+                    attachmentId);
+
+            byte[] preview =
+                    AttachmentImagePreview.render(download);
+
+            return ResponseEntity.ok()
+                    .contentType(MediaType.IMAGE_PNG)
+                    .contentLength(preview.length)
+                    .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        "inline; filename=\"preview.png\"")
+                    .header(
+                        "X-Content-Type-Options",
+                        "nosniff")
+                    .header(
+                        "Content-Security-Policy",
+                        "default-src 'none'; sandbox")
+                    .cacheControl(CacheControl.noStore())
+                    .body(preview);
+
+        } catch (NoSuchElementException ex) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Attachment not found.");
+
+        } catch (IllegalArgumentException ex) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Image preview is unavailable.");
+
+        } catch (UncheckedIOException
+                | IllegalStateException ex) {
+
+            log.error("Image preview failed.", ex);
+
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "File is unavailable.");
+        }
+    }
+
     // Delete an owned attachment
     @PostMapping("/{attachmentId}/delete")
     public String delete(
@@ -178,6 +234,81 @@ public class AttachmentController {
         return "redirect:/applications/"
                 + applicationId
                 + "#files";
+    }
+
+    // Link an existing file to an owned note
+    @PostMapping("/{attachmentId}/link")
+    public String linkToNote(
+            @PathVariable Long applicationId,
+            @PathVariable Long attachmentId,
+            @RequestParam Long noteId,
+            RedirectAttributes redirectAttributes) {
+
+        try {
+
+            attachmentService.linkToNote(
+                    applicationId,
+                    attachmentId,
+                    noteId);
+
+            redirectAttributes.addFlashAttribute(
+                    "successMessage",
+                    "ファイルをノートに関連付けました。");
+
+        } catch (NoSuchElementException ex) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Attachment or note not found.");
+
+        } catch (IllegalStateException ex) {
+
+            redirectAttributes.addFlashAttribute(
+                    "errorMessage",
+                    ex.getMessage());
+        }
+
+        return "redirect:/applications/"
+                + applicationId
+                + "#notes";
+    }
+
+
+    // Unlink a file while preserving the stored object
+    @PostMapping("/{attachmentId}/unlink")
+    public String unlinkFromNote(
+            @PathVariable Long applicationId,
+            @PathVariable Long attachmentId,
+            @RequestParam Long noteId,
+            RedirectAttributes redirectAttributes) {
+
+        try {
+
+            attachmentService.unlinkFromNote(
+                    applicationId,
+                    attachmentId,
+                    noteId);
+
+            redirectAttributes.addFlashAttribute(
+                    "successMessage",
+                    "ファイルの関連付けを解除しました。");
+
+        } catch (NoSuchElementException ex) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Attachment or note not found.");
+
+        } catch (IllegalStateException ex) {
+
+            redirectAttributes.addFlashAttribute(
+                    "errorMessage",
+                    ex.getMessage());
+        }
+
+        return "redirect:/applications/"
+                + applicationId
+                + "#notes";
     }
 
     // Return plain text for the upload UI

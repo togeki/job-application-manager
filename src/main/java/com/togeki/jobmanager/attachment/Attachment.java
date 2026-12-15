@@ -108,6 +108,21 @@ public class Attachment {
     public Note getNote() {
         return note;
     }
+    
+    // Associate a note belonging to the same application
+    void setNote(Note note) {
+
+        if (note != null
+                && !Objects.equals(
+                    application.getId(),
+                    note.getApplication().getId())) {
+
+            throw new IllegalArgumentException(
+                    "The note belongs to another application.");
+        }
+
+        this.note = note;
+    }
 
     public String getOriginalFilename() {
         return originalFilename;
