@@ -22,6 +22,11 @@ import jakarta.validation.Validator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Map;
+import java.util.HashMap;
+
+import org.springframework.data.domain.PageRequest;
+
 @Service
 public class ExperiencePostService {
 
@@ -73,6 +78,38 @@ public class ExperiencePostService {
         }
     }
 
+    // Read-only community view without private identifiers
+    public record CommunityPostView(
+            Snapshot snapshot,
+            String matchLabel) {
+    }
+
+    // A bounded page of shared experiences
+    public record CommunityPage(
+            List<CommunityPostView> posts,
+            String year,
+            String type,
+            int page,
+            boolean hasPrevious,
+            boolean hasNext) {
+
+        public CommunityPage {
+            posts = List.copyOf(posts);
+        }
+    }
+
+    private static final int COMMUNITY_PAGE_SIZE = 20;
+
+    private static final int MAX_COMMUNITY_PAGE = 1000;
+
+    private static final Set<String> COMMUNITY_TYPES =
+            Set.of(
+                "INTERVIEW",
+                "EXAM",
+                "BRIEFING",
+                "DOCUMENT",
+                "GROUP_DISCUSSION",
+                "OTHER");
 
     // Server-created preview bound to an owned experience
     public static final class Preview {
@@ -424,6 +461,188 @@ public class ExperiencePostService {
                         userId));
     }
 
+    // 6. Read shared experiences for an owned application
+    @Transactional(readOnly = true)
+    public CommunityPage findCommunityPosts(
+            Long applicationId,
+            String requestedYear,
+            String requestedType,
+            int requestedPage) {
+
+        currentUserService.requireUserId();
+
+        // Derive matching conditions from the owned application
+        Application application =
+                applicationService.findById(applicationId);
+
+        Company company = application.getCompany();
+
+        String companyName;
+
+        try {
+
+            companyName = normalizeCompanyName(
+                    company.getName());
+
+        } catch (IllegalArgumentException ex) {
+
+            // A legacy name may not be usable after normalization
+            companyName = null;
+        }
+
+        String companyDomain =
+                extractCompanyDomain(
+                        company.getWebsiteUrl());
+
+        Short recruitmentYear =
+                parseCommunityYear(requestedYear);
+
+        String experienceType =
+                COMMUNITY_TYPES.contains(
+                    requestedType == null ? "" : requestedType)
+                    ? requestedType
+                    : null;
+
+        String yearFilter =
+                recruitmentYear == null
+                    ? ""
+                    : recruitmentYear.toString();
+
+        String typeFilter =
+                experienceType == null
+                    ? "all"
+                    : experienceType;
+
+        int page = Math.max(
+                0,
+                Math.min(requestedPage, MAX_COMMUNITY_PAGE));
+
+        if (companyName == null && companyDomain == null) {
+
+            return new CommunityPage(
+                    List.of(),
+                    yearFilter,
+                    typeFilter,
+                    0,
+                    false,
+                    false);
+        }
+
+        var result = postRepository.findCommunityPosts(
+                companyName,
+                companyDomain,
+                recruitmentYear,
+                experienceType,
+                PageRequest.of(
+                    page,
+                    COMMUNITY_PAGE_SIZE));
+
+        List<ExperiencePost> posts =
+                result.getContent();
+
+        // Batch-load only questions from selected public snapshots
+        Map<Long, List<ExperiencePostQuestion>> questionsByPost =
+                new HashMap<>();
+
+        if (!posts.isEmpty()) {
+
+            List<Long> postIds = posts.stream()
+                    .map(ExperiencePost::getId)
+                    .toList();
+
+            for (ExperiencePostQuestion question :
+                    postQuestionRepository
+                        .findCommunityQuestions(postIds)) {
+
+                questionsByPost
+                    .computeIfAbsent(
+                        question.getPost().getId(),
+                        key -> new ArrayList<>())
+                    .add(question);
+            }
+        }
+
+        List<CommunityPostView> views =
+                new ArrayList<>();
+
+        for (ExperiencePost post : posts) {
+
+            boolean nameMatch =
+                    companyName != null
+                    && companyName.equals(
+                        post.getCompanyNameNormalized());
+
+            boolean domainMatch =
+                    companyDomain != null
+                    && companyDomain.equals(
+                        post.getCompanyDomain());
+
+            // Defensive check against inconsistent matching
+            if (!nameMatch && !domainMatch) {
+
+                continue;
+            }
+
+            String matchLabel;
+
+            if (nameMatch && domainMatch) {
+
+                matchLabel = "企業名・ドメイン一致";
+
+            } else if (domainMatch) {
+
+                matchLabel = "ドメイン一致";
+
+            } else if (companyDomain != null
+                    && post.getCompanyDomain() != null) {
+
+                matchLabel = "企業名一致・ドメイン相違";
+
+            } else {
+
+                matchLabel = "企業名一致";
+            }
+
+            List<ExperiencePostQuestion> questions =
+                    questionsByPost.getOrDefault(
+                            post.getId(),
+                            List.of());
+
+            views.add(
+                new CommunityPostView(
+                    toSnapshot(post, questions),
+                    matchLabel));
+        }
+
+        return new CommunityPage(
+                views,
+                yearFilter,
+                typeFilter,
+                page,
+                page > 0,
+                result.hasNext()
+                    && page < MAX_COMMUNITY_PAGE);
+    }
+
+
+    // Accept only recruitment years supported by the sharing form
+    private Short parseCommunityYear(String value) {
+
+        if (value == null
+                || !value.matches("[0-9]{4}")) {
+
+            return null;
+        }
+
+        int year = Integer.parseInt(value);
+
+        if (year < 2000 || year > 2100) {
+
+            return null;
+        }
+
+        return (short) year;
+    }
 
     // Verify ownership when reading a private experience
     private SelectionExperience findOwnedExperience(

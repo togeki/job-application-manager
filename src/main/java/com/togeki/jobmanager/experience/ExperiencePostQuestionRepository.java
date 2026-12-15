@@ -40,4 +40,17 @@ public interface ExperiencePostQuestionRepository
             @Param("experienceId") Long experienceId,
             @Param("applicationId") Long applicationId,
             @Param("userId") Long userId);
+
+    // Load questions for a bounded batch of published posts
+    @Query("""
+            SELECT q
+            FROM ExperiencePostQuestion q
+            WHERE q.post.id IN :postIds
+            ORDER BY q.post.id ASC,
+                     q.sortOrder ASC,
+                     q.id ASC
+            """)
+    List<ExperiencePostQuestion> findCommunityQuestions(
+            @Param("postIds") List<Long> postIds);
+
 }

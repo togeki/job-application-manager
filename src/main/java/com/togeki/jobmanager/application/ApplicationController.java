@@ -284,21 +284,63 @@ public class ApplicationController {
     }
 
     // Application detail
+
+    // Application detail
     @GetMapping("/{id}")
     public String detail(
             @PathVariable Long id,
+
+            @RequestParam(defaultValue = "private")
+            String experienceView,
+
+            @RequestParam(defaultValue = "")
+            String communityYear,
+
+            @RequestParam(defaultValue = "all")
+            String communityType,
+
+            @RequestParam(defaultValue = "0")
+            int communityPage,
+
             Model model) {
 
-        return renderDetail(id, model);
+        return renderDetail(
+                id,
+                model,
+                "community".equals(experienceView),
+                communityYear,
+                communityType,
+                communityPage);
     }
 
-    // Prepare application detail data
+
+    // Preserve existing detail rendering for form errors
     private String renderDetail(
             Long id,
             Model model) {
 
+        return renderDetail(
+                id,
+                model,
+                false,
+                "",
+                "all",
+                0);
+    }
+
+
+    // Prepare application detail data
+    private String renderDetail(
+            Long id,
+            Model model,
+            boolean showCommunity,
+            String communityYear,
+            String communityType,
+            int communityPage) {
+
         Application jobApplication =
                 getApplicationOr404(id);
+
 
         List<SelectionStage> stages =
                 stageService.findByApplicationId(id);
@@ -480,6 +522,18 @@ public class ApplicationController {
         model.addAttribute(
                 "experienceFormats",
                 experienceFormats);
+                
+        // Load community data only when the community tab is requested
+        if (showCommunity) {
+
+            model.addAttribute(
+                    "communityPage",
+                    experiencePostService.findCommunityPosts(
+                            id,
+                            communityYear,
+                            communityType,
+                            communityPage));
+        }
 
         return "applications/detail";
     }

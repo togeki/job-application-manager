@@ -3366,3 +3366,105 @@ a.calendar-day:hover {
         flex-wrap: wrap;
     }
 }
+
+/* Community selection experiences */
+
+.community-header {
+    margin-bottom: 18px;
+}
+
+.community-header h2 {
+    margin-bottom: 6px;
+}
+
+.community-company {
+    font-size: 14px;
+    margin-bottom: 6px;
+    overflow-wrap: anywhere;
+}
+
+.community-header .text-small {
+    line-height: 1.7;
+}
+
+.community-filters {
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1fr)
+        minmax(0, 1fr)
+        auto;
+    align-items: end;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.community-filters .field {
+    margin-bottom: 0;
+    min-width: 0;
+}
+
+.community-filter-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.community-post h3 {
+    overflow-wrap: anywhere;
+}
+
+.community-post-company {
+    margin-top: 6px;
+    font-size: 13px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+.community-match-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    margin-top: 10px;
+}
+
+.community-match {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.community-match-warning {
+    color: #a16207;
+}
+
+.community-post .experience-details {
+    margin-top: 12px;
+}
+
+.community-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+@media (max-width: 640px) {
+
+    .community-filters {
+        grid-template-columns:
+            minmax(0, 1fr)
+            minmax(0, 1fr);
+    }
+
+    .community-filter-actions {
+        grid-column: 1 / -1;
+    }
+
+    .community-filter-actions .btn {
+        flex: 1;
+        text-align: center;
+    }
+}

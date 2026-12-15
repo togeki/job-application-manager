@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<div th:fragment="communityContent">
+
+    <div class="community-header">
+
+        <h2>みんなの選考体験</h2>
+
+        <p class="muted community-company"
+           th:text="${jobApplication.company.name}">
+        </p>
+
+        <p class="muted text-small">
+            企業名またはドメインが一致する選考体験を表示しています。
+            同一企業であることを保証するものではありません。
+        </p>
+
+    </div>
+
+    <!-- Community filters -->
+    <form method="get"
+          class="community-filters"
+          th:action="@{/applications/{id}(id=${jobApplication.id})}">
+
+        <input type="hidden"
+               name="experienceView"
+               value="community">
+
+        <div class="field">
+
+            <label for="communityYear">
+                募集年度
+            </label>
+
+            <input type="number"
+                   id="communityYear"
+                   name="communityYear"
+                   min="2000"
+                   max="2100"
+                   placeholder="すべて"
+                   th:value="${communityPage.year}">
+
+        </div>
+
+        <div class="field">
+
+            <label for="communityType">
+                選考種別
+            </label>
+
+            <select id="communityType"
+                    name="communityType">
+
+                <option value="all"
+                        th:selected="${communityPage.type == 'all'}">
+                    すべて
+                </option>
+
+                <option th:each="entry : ${experienceTypes}"
+                        th:value="${entry.key}"
+                        th:text="${entry.value}"
+                        th:selected="${communityPage.type == entry.key}">
+                </option>
+
+            </select>
+
+        </div>
+
+        <div class="community-filter-actions">
+
+            <button type="submit"
+                    class="btn btn-primary">
+                絞り込む
+            </button>
+
+            <a class="btn btn-secondary"
+               th:href="@{/applications/{id}(
+                   id=${jobApplication.id},
+                   experienceView='community')}">
+                リセット
+            </a>
+
+        </div>
+
+    </form>
+
+    <!-- Community empty state -->
+    <div class="application-empty-state"
+         th:if="${#lists.isEmpty(communityPage.posts)}">
+
+        <h2>選考体験が見つかりませんでした</h2>
+
+        <p>
+            この企業の共有された選考体験がないか、
+            指定した条件に一致する体験がありません。
+        </p>
+
+        <p class="muted text-small">
+            自分の記録から選考体験を匿名で共有することもできます。
+        </p>
+
+    </div>
+
+    <!-- Published snapshots only -->
+    <div class="experience-list">
+
+        <article class="experience-card community-post"
+                 data-community-post
+                 th:each="post : ${communityPage.posts}"
+                 th:with="snapshot=${post.snapshot}">
+
+            <div class="flex-between">
+
+                <h3 th:text="${snapshot.title}">
+                </h3>
+
+                <span class="experience-visibility">
+                    匿名投稿
+                </span>
+
+            </div>
+
+            <p class="community-post-company"
+               th:text="${snapshot.companyName}">
+            </p>
+
+            <div class="experience-meta">
+
+                <span th:if="${snapshot.recruitmentYear != null}"
+                      th:text="${snapshot.recruitmentYear + '年度'}">
+                </span>
+
+                <span th:text="${experienceTypes.get(
+                    snapshot.experienceType)}">
+                </span>
+
+                <span th:if="${snapshot.experiencedMonth != null}"
+                      th:text="${#temporals.format(
+                          snapshot.experiencedMonth,
+                          'yyyy年MM月')}">
+                </span>
+
+                <span th:if="${snapshot.format != null}"
+                      th:text="${experienceFormats.get(
+                          snapshot.format)}">
+                </span>
+
+                <span th:if="${snapshot.durationMinutes != null}"
+                      th:text="${snapshot.durationMinutes + '分'}">
+                </span>
+
+                <span th:if="${!#lists.isEmpty(snapshot.questions)}"
+                      th:text="${'質問 ' +
+                          #lists.size(snapshot.questions) + '件'}">
+                </span>
+
+            </div>
+
+            <div class="community-match-row">
+
+                <span class="community-match"
+                      th:classappend="${post.matchLabel == '企業名一致・ドメイン相違'}
+                          ? 'community-match-warning'
+                          : ''"
+                      th:text="${post.matchLabel}">
+                </span>
+
+                <span class="muted text-small"
+                      th:if="${snapshot.positionName != null}"
+                      th:text="${snapshot.positionName}">
+                </span>
+
+            </div>
+
+            <details class="experience-details">
+
+                <summary>詳細を表示</summary>
+
+                <div class="experience-detail-body">
+
+                    <div class="experience-detail-section"
+                         th:if="${snapshot.companyDomain != null}">
+
+                        <h4>企業のドメイン</h4>
+
+                        <p class="experience-text"
+                           th:text="${snapshot.companyDomain}">
+                        </p>
+
+                    </div>
+
+                    <div class="experience-detail-section"
+                         th:if="${snapshot.result != null}">
+
+                        <h4>選考結果</h4>
+
+                        <p th:switch="${snapshot.result}">
+
+                            <span th:case="'PASSED'">
+                                通過
+                            </span>
+
+                            <span th:case="'FAILED'">
+                                不合格
+                            </span>
+
+                            <span th:case="'WAITING_RESULT'">
+                                結果待ち
+                            </span>
+
+                        </p>
+
+                    </div>
+
+                    <!-- Independently published question text -->
+                    <div class="experience-detail-section"
+                         th:if="${!#lists.isEmpty(snapshot.questions)}">
+
+                        <h4>質問内容</h4>
+
+                        <div class="experience-question-view"
+                             th:each="question, stat : ${snapshot.questions}">
+
+                            <div class="experience-question-title">
+
+                                <strong th:text="${'Q' + stat.count + '.'}">
+                                </strong>
+
+                                <span class="experience-text"
+                                      th:text="${question}">
+                                </span>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                    <div class="experience-detail-section"
+                         th:if="${snapshot.content != null}">
+
+                        <h4>選考体験</h4>
+
+                        <p class="experience-text"
+                           th:text="${snapshot.content}">
+                        </p>
+
+                    </div>
+
+                    <div class="experience-detail-section"
+                         th:if="${snapshot.advice != null}">
+
+                        <h4>アドバイス</h4>
+
+                        <p class="experience-text"
+                           th:text="${snapshot.advice}">
+                        </p>
+
+                    </div>
+
+                </div>
+
+            </details>
+
+        </article>
+
+    </div>
+
+    <!-- Pagination -->
+    <nav class="community-pagination"
+         aria-label="選考体験のページ"
+         th:if="${communityPage.hasPrevious
+             or communityPage.hasNext}">
+
+        <a class="btn btn-secondary"
+           th:if="${communityPage.hasPrevious}"
+           th:href="@{/applications/{id}(
+               id=${jobApplication.id},
+               experienceView='community',
+               communityYear=${communityPage.year},
+               communityType=${communityPage.type},
+               communityPage=${communityPage.page - 1})}">
+
+            ← 前へ
+
+        </a>
+
+        <span class="muted text-small"
+              th:text="${(communityPage.page + 1) + 'ページ目'}">
+        </span>
+
+        <a class="btn btn-secondary"
+           th:if="${communityPage.hasNext}"
+           th:href="@{/applications/{id}(
+               id=${jobApplication.id},
+               experienceView='community',
+               communityYear=${communityPage.year},
+               communityType=${communityPage.type},
+               communityPage=${communityPage.page + 1})}">
+
+            次へ →
+
+        </a>
+
+    </nav>
+
+</div>
+
+</body>
+</html>

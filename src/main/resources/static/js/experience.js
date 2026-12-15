@@ -81,6 +81,22 @@
 
     function activateSubTab(name) {
 
+        const communityPanel =
+            document.getElementById(
+                "experience-community");
+
+        // Load community content on the first visit
+        if (name === "community"
+                && communityPanel
+                && communityPanel.dataset.communityLoaded
+                    !== "true") {
+
+            window.location.assign(
+                communityPanel.dataset.communityUrl);
+
+            return;
+        }
+
         tabs.forEach(tab => {
 
             const active =
@@ -146,6 +162,19 @@
         });
     });
 
+    // Restore the community tab after loading or filtering
+    const communityPanel =
+        document.getElementById(
+            "experience-community");
+
+    if (communityPanel?.dataset.communityLoaded === "true") {
+
+        document.getElementById(
+            "detail-tab-experience")?.click();
+
+        activateSubTab("community");
+    }
+
     function showPrivateExperienceTab() {
 
         document.getElementById(
@@ -153,7 +182,6 @@
 
         activateSubTab("private");
     }
-
 
     // Question row management
 

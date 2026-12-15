@@ -3034,6 +3034,324 @@ class MultiUserIsolationIT {
         }
     }
 
+    // Test 23: match companies and filter published experiences
+    @Test
+    void matchesAndFiltersCommunityPosts()
+            throws Exception {
+
+        HttpClient readerClient =
+                login(EMAIL_A, PASSWORD_A);
+
+        HttpClient authorClient =
+                login(EMAIL_B, PASSWORD_B);
+
+        AccountData reader = createCommunityReader(
+                "COMMUNITY_MATCH_READER",
+                "株式会社ＣＯＭＭＵＮＩＴＹ",
+                "https://www.match.example.test/recruit");
+
+        publishCommunityFixture(
+                authorClient, accountB,
+                "MATCH_BOTH",
+                "株式会社community",
+                "match.example.test",
+                "2027", "INTERVIEW",
+                "MATCH_BOTH_QUESTION");
+
+        publishCommunityFixture(
+                authorClient, accountB,
+                "MATCH_NAME",
+                "株式会社community",
+                null,
+                "2027", "INTERVIEW",
+                "MATCH_NAME_QUESTION");
+
+        publishCommunityFixture(
+                authorClient, accountB,
+                "MATCH_DOMAIN",
+                "別の企業表記",
+                "WWW.MATCH.EXAMPLE.TEST",
+                "2026", "EXAM",
+                "MATCH_DOMAIN_QUESTION");
+
+        publishCommunityFixture(
+                authorClient, accountB,
+                "MATCH_CONFLICT",
+                "株式会社community",
+                "different.example.test",
+                "2027", "BRIEFING",
+                "MATCH_CONFLICT_QUESTION");
+
+        publishCommunityFixture(
+                authorClient, accountB,
+                "UNRELATED_POST",
+                "無関係株式会社",
+                "unrelated.example.test",
+                "2027", "INTERVIEW",
+                "UNRELATED_QUESTION");
+
+        publishCommunityFixture(
+                authorClient, accountB,
+                "ACCENT_MISMATCH",
+                "株式会社communitý",
+                "accent.example.test",
+                "2027", "INTERVIEW",
+                "ACCENT_MISMATCH_QUESTION");
+
+        // An unpublished private experience must never appear
+        createPrivateExperience(
+                authorClient,
+                accountB,
+                "UNPUBLISHED_COMMUNITY");
+
+        var before = snapshot();
+
+        String html = readCommunity(
+                readerClient, reader, "");
+
+        assertTrue(html.contains("MATCH_BOTH-PUBLIC"));
+        assertTrue(html.contains("MATCH_NAME-PUBLIC"));
+        assertTrue(html.contains("MATCH_DOMAIN-PUBLIC"));
+        assertTrue(html.contains("MATCH_CONFLICT-PUBLIC"));
+
+        assertTrue(html.contains("企業名・ドメイン一致"));
+        assertTrue(html.contains("企業名一致・ドメイン相違"));
+
+        assertFalse(html.contains("UNRELATED_POST-PUBLIC"));
+        assertFalse(html.contains("ACCENT_MISMATCH-PUBLIC"));
+        assertFalse(html.contains("UNPUBLISHED_COMMUNITY"));
+
+        assertFalse(html.contains("MATCH_BOTH-PRIVATE-ANSWER"));
+        assertFalse(html.contains("MATCH_BOTH-PRIVATE-REFLECTION"));
+
+        // Filter by recruitment year
+        String yearFiltered = readCommunity(
+                readerClient,
+                reader,
+                "&communityYear=2026");
+
+        assertTrue(yearFiltered.contains("MATCH_DOMAIN-PUBLIC"));
+        assertFalse(yearFiltered.contains("MATCH_BOTH-PUBLIC"));
+        assertFalse(yearFiltered.contains("MATCH_NAME-PUBLIC"));
+
+        // Filter by recruitment year and experience type
+        String typeFiltered = readCommunity(
+                readerClient,
+                reader,
+                "&communityYear=2027"
+                    + "&communityType=INTERVIEW");
+
+        assertTrue(typeFiltered.contains("MATCH_BOTH-PUBLIC"));
+        assertTrue(typeFiltered.contains("MATCH_NAME-PUBLIC"));
+        assertFalse(typeFiltered.contains("MATCH_DOMAIN-PUBLIC"));
+        assertFalse(typeFiltered.contains("MATCH_CONFLICT-PUBLIC"));
+
+        // Community reads must not change any database records
+        assertEquals(before, snapshot());
+    }
+
+    // Test 24: protect private data and remove withdrawn posts
+    @Test
+    void protectsCommunityPrivacyAndWithdrawal()
+            throws Exception {
+
+        HttpClient readerClient =
+                login(EMAIL_A, PASSWORD_A);
+
+        HttpClient authorClient =
+                login(EMAIL_B, PASSWORD_B);
+
+        AccountData reader = createCommunityReader(
+                "COMMUNITY_PRIVACY_READER",
+                "共有検証株式会社",
+                "https://privacy.example.test");
+
+        Long experienceId =
+                publishCommunityFixture(
+                    authorClient,
+                    accountB,
+                    "COMMUNITY_PRIVACY",
+                    "共有検証株式会社",
+                    "privacy.example.test",
+                    "2027",
+                    "INTERVIEW",
+                    "<script>COMMUNITY_XSS</script>");
+
+        String html = readCommunity(
+                readerClient, reader, "");
+
+        assertTrue(html.contains(
+                "COMMUNITY_PRIVACY-PUBLIC"));
+
+        // Published user text must be escaped
+        assertTrue(html.contains(
+                "&lt;script&gt;COMMUNITY_XSS&lt;/script&gt;"));
+
+        assertFalse(html.contains(
+                "<script>COMMUNITY_XSS</script>"));
+
+        // No private source data or author identity
+        assertFalse(html.contains("COMMUNITY_PRIVACY-PRIVATE"));
+        assertFalse(html.contains(EMAIL_B));
+        assertFalse(html.contains("UNSELECTED_PRIVATE_QUESTION"));
+
+        assertFalse(html.contains(
+                storedPost(experienceId)
+                    .get("public_id").toString()));
+
+        assertFalse(html.contains(
+                sharePath(accountB, experienceId)));
+
+        // Community viewing does not grant access to the source
+        assertStatus(
+                404,
+                get(
+                    readerClient,
+                    applicationPath(accountB)
+                        + "?experienceView=community"));
+
+        assertStatus(
+                302,
+                get(
+                    newClient(),
+                    applicationPath(reader)
+                        + "?experienceView=community"));
+
+        var privateBefore =
+                privateData(experienceId);
+
+        // The author withdraws the published snapshot
+        assertExperienceRedirect(
+                accountB,
+                post(
+                    authorClient,
+                    sharePath(accountB, experienceId)
+                        + "/withdraw",
+                    Map.of(),
+                    csrf(
+                        authorClient,
+                        applicationPath(accountB))));
+
+        assertEquals(
+                privateBefore,
+                privateData(experienceId));
+
+        assertFalse(readCommunity(
+                readerClient, reader, "")
+                .contains("COMMUNITY_PRIVACY-PUBLIC"));
+
+        // Publish another snapshot and delete its private source
+        Long deletedExperienceId =
+                publishCommunityFixture(
+                    authorClient,
+                    accountB,
+                    "COMMUNITY_DELETED",
+                    "共有検証株式会社",
+                    "privacy.example.test",
+                    "2027",
+                    "INTERVIEW",
+                    "COMMUNITY_DELETED_QUESTION");
+
+        assertTrue(readCommunity(
+                readerClient, reader, "")
+                .contains("COMMUNITY_DELETED-PUBLIC"));
+
+        assertExperienceRedirect(
+                accountB,
+                post(
+                    authorClient,
+                    experiencePath(accountB)
+                        + "/" + deletedExperienceId + "/delete",
+                    Map.of(),
+                    csrf(
+                        authorClient,
+                        applicationPath(accountB))));
+
+        assertFalse(readCommunity(
+                readerClient, reader, "")
+                .contains("COMMUNITY_DELETED-PUBLIC"));
+
+        assertEquals(
+                0L,
+                postCount(deletedExperienceId));
+    }
+
+    // Test 25: paginate published experiences in descending order
+    @Test
+    void paginatesCommunityPosts()
+            throws Exception {
+
+        HttpClient readerClient =
+                login(EMAIL_A, PASSWORD_A);
+
+        HttpClient authorClient =
+                login(EMAIL_B, PASSWORD_B);
+
+        AccountData reader = createCommunityReader(
+                "COMMUNITY_PAGE_READER",
+                "ページ検証株式会社",
+                "https://pagination.example.test");
+
+        for (int i = 0; i < 21; i++) {
+
+            String marker = String.format(
+                    Locale.ROOT,
+                    "COMMUNITY_PAGE_%02d",
+                    i);
+
+            publishCommunityFixture(
+                    authorClient,
+                    accountB,
+                    marker,
+                    "ページ検証株式会社",
+                    "pagination.example.test",
+                    "2027",
+                    "INTERVIEW",
+                    marker + "_QUESTION");
+        }
+
+        String firstPage = readCommunity(
+                readerClient,
+                reader,
+                "&communityPage=0");
+
+        assertEquals(
+                20L,
+                Pattern.compile("\\bdata-community-post\\b")
+                    .matcher(firstPage)
+                    .results()
+                    .count());
+
+        assertTrue(firstPage.contains(
+                "COMMUNITY_PAGE_20-PUBLIC"));
+
+        assertFalse(firstPage.contains(
+                "COMMUNITY_PAGE_00-PUBLIC"));
+
+        assertTrue(firstPage.contains("次へ"));
+
+        String secondPage = readCommunity(
+                readerClient,
+                reader,
+                "&communityPage=1");
+
+        assertEquals(
+                1L,
+                Pattern.compile("\\bdata-community-post\\b")
+                    .matcher(secondPage)
+                    .results()
+                    .count());
+
+        assertTrue(secondPage.contains(
+                "COMMUNITY_PAGE_00-PUBLIC"));
+
+        assertFalse(secondPage.contains(
+                "COMMUNITY_PAGE_20-PUBLIC"));
+
+        assertTrue(secondPage.contains("前へ"));
+        assertFalse(secondPage.contains("次へ"));
+    }
+
     // Reject foreign experience IDs and application IDs
     private void rejectForeignExperienceWrites(
             HttpClient client,
@@ -3422,6 +3740,117 @@ class MultiUserIsolationIT {
         form.setQuestions(List.of(item));
 
         return form;
+    }
+
+    // Create an owned application for community browsing
+    private AccountData createCommunityReader(
+            String marker,
+            String companyName,
+            String websiteUrl) {
+
+        AccountData reader =
+                createFixture(accountA.userId(), marker);
+
+        jdbc.update("""
+                UPDATE companies
+                SET name = ?, website_url = ?
+                WHERE id = ? AND user_id = ?
+                """,
+                companyName,
+                websiteUrl,
+                reader.companyId(),
+                reader.userId());
+
+        return reader;
+    }
+
+
+    // Create and publish an independent community fixture
+    private Long publishCommunityFixture(
+            HttpClient client,
+            AccountData author,
+            String marker,
+            String companyName,
+            String domain,
+            String year,
+            String type,
+            String question) throws Exception {
+
+        Long experienceId =
+                createPrivateExperience(
+                    client,
+                    author,
+                    marker + "-PRIVATE");
+
+        Map<String, String> fields =
+                new LinkedHashMap<>(
+                    shareFields(
+                        marker + "-PUBLIC",
+                        question));
+
+        fields.put("companyName", companyName);
+        fields.put("recruitmentYear", year);
+        fields.put("experienceType", type);
+
+        if (domain == null) {
+
+            fields.remove("companyDomain");
+
+        } else {
+
+            fields.put("companyDomain", domain);
+        }
+
+        SharePreviewPage preview =
+                prepareSharePreview(
+                    client,
+                    author,
+                    experienceId,
+                    fields);
+
+        publishShare(
+                client,
+                author,
+                experienceId,
+                preview);
+
+        // Consume the publication flash attributes
+        assertStatus(
+                200,
+                get(client, applicationPath(author)));
+
+        assertEquals(1L, postCount(experienceId));
+
+        return experienceId;
+    }
+
+
+    // Read only the community panel
+    private String readCommunity(
+            HttpClient client,
+            AccountData reader,
+            String filters) throws Exception {
+
+        HttpResponse<String> response = get(
+                client,
+                applicationPath(reader)
+                    + "?experienceView=community"
+                    + filters);
+
+        assertStatus(200, response);
+
+        String html = response.body();
+
+        int start = html.indexOf(
+                "id=\"experience-community\"");
+
+        assertTrue(start >= 0);
+
+        int end = html.indexOf("</section>", start);
+
+        assertTrue(end > start);
+
+        return html.substring(start, end);
     }
 
 }

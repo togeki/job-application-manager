@@ -364,26 +364,28 @@
 
     </div>
 
-    <!-- Shared experiences: implemented in the next step -->
+
+    <!-- Community experiences -->
     <div id="experience-community"
          role="tabpanel"
          aria-labelledby="experience-tab-community"
          data-experience-panel="community"
+         th:attr="
+            data-community-loaded=${communityPage != null},
+            data-community-url=@{/applications/{id}(
+                id=${jobApplication.id},
+                experienceView='community')}"
          hidden>
 
-        <div class="application-empty-state">
+        <div th:if="${communityPage != null}">
 
-            <h2>みんなの選考体験</h2>
-
-            <p>
-                他の就活生の選考体験を参考にできます。
-            </p>
-
-            <span class="muted text-small">準備中</span>
+            <div th:replace="~{fragments/experience-community :: communityContent}">
+            </div>
 
         </div>
 
     </div>
+
 
 </section>
 
