@@ -181,6 +181,39 @@
 
         </div>
 
+        <!-- Account settings -->
+        <a class="sidebar-settings"
+           th:classappend="${activePage == 'settings'
+               ? 'is-active' : ''}"
+           th:href="@{/settings}">
+
+            <svg viewBox="0 0 24 24"
+                 width="20"
+                 height="20"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="1.7"
+                 stroke-linecap="round"
+                 stroke-linejoin="round"
+                 aria-hidden="true">
+
+                <circle cx="12" cy="12" r="3"/>
+
+                <path d="M12 2v3M12 19v3
+                         M2 12h3M19 12h3
+                         M4.9 4.9l2.1 2.1
+                         M17 17l2.1 2.1
+                         M19.1 4.9L17 7
+                         M7 17l-2.1 2.1"/>
+
+                <circle cx="12" cy="12" r="7"/>
+
+            </svg>
+
+            <span>ユーザー設定</span>
+
+        </a>
+
         <form method="post"
             th:action="@{/logout}">
 

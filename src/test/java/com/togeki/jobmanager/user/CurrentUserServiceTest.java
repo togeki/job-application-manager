@@ -136,4 +136,99 @@ class CurrentUserServiceTest {
                 "テストユーザー",
                 loginUser.getDisplayName());
     }
+
+    
+    @Test
+    void refreshesDisplayNameWithoutInvalidatingSession() {
+
+        AppUser account = new AppUser(
+                "test@example.com",
+                "test-password-hash",
+                "Original display name");
+
+        ReflectionTestUtils.setField(
+                account,
+                "id",
+                42L);
+
+        LoginUser principal =
+                new LoginUser(account);
+
+        // Simulate Spring Security erasing login credentials
+        principal.eraseCredentials();
+
+        assertNull(principal.getPassword());
+
+        assertTrue(
+                principal.matchesCurrentAccount(account));
+
+        account.changeDisplayName(
+                "新しい表示名");
+
+        // Display name updates must not invalidate authentication
+        assertTrue(
+                principal.matchesCurrentAccount(account));
+
+        principal.refreshDisplayName(
+                account.getDisplayName());
+
+        assertEquals(
+                "新しい表示名",
+                principal.getDisplayName());
+
+        assertEquals(
+                42L,
+                principal.getUserId());
+
+        assertNull(principal.getPassword());
+    }
+
+
+    @Test
+    void invalidatesSessionWhenAccountCredentialsChange() {
+
+        AppUser account = new AppUser(
+                "test@example.com",
+                "original-password-hash",
+                "Test user");
+
+        ReflectionTestUtils.setField(
+                account,
+                "id",
+                42L);
+
+        LoginUser oldPrincipal =
+                new LoginUser(account);
+
+        oldPrincipal.eraseCredentials();
+
+        assertTrue(
+                oldPrincipal.matchesCurrentAccount(account));
+
+        account.changePasswordHash(
+                "updated-password-hash");
+
+        assertFalse(
+                oldPrincipal.matchesCurrentAccount(account));
+
+        LoginUser newPrincipal =
+                new LoginUser(account);
+
+        newPrincipal.eraseCredentials();
+
+        assertTrue(
+                newPrincipal.matchesCurrentAccount(account));
+
+        assertFalse(
+                newPrincipal.matchesCurrentAccount(null));
+
+        ReflectionTestUtils.setField(
+                account,
+                "id",
+                99L);
+
+        assertFalse(
+                newPrincipal.matchesCurrentAccount(account));
+    }
+
 }

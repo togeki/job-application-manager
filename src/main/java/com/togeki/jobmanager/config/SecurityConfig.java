@@ -10,6 +10,11 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
+import com.togeki.jobmanager.user.AccountSessionFilter;
+import com.togeki.jobmanager.user.UserRepository;
+
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+
 @Configuration
 public class SecurityConfig {
 
@@ -23,9 +28,15 @@ public class SecurityConfig {
     // Configure HTTP security
     @Bean
     public SecurityFilterChain securityFilterChain(
-            HttpSecurity http) throws Exception {
+            HttpSecurity http,
+            UserRepository userRepository) throws Exception {
 
         http
+
+            // Reject outdated authenticated sessions
+            .addFilterBefore(
+                new AccountSessionFilter(userRepository),
+                AuthorizationFilter.class)
 
             .authorizeHttpRequests(auth -> auth
 

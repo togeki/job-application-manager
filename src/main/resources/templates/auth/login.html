@@ -87,6 +87,26 @@
 
         </div>
 
+        <!-- Password change confirmation -->
+        <div class="message"
+             role="status"
+             th:if="${param.passwordChanged != null}">
+
+            パスワードを変更しました。
+            新しいパスワードでログインしてください。
+
+        </div>
+
+        <!-- Outdated authenticated session -->
+        <div class="message"
+             role="status"
+             th:if="${param.sessionExpired != null}">
+
+            ログイン情報が変更されました。
+            もう一度ログインしてください。
+
+        </div>
+
         <form method="post"
               th:action="@{/login}">
 

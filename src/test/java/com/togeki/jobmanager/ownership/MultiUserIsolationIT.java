@@ -6230,4 +6230,555 @@ class MultiUserIsolationIT {
                 storedObjectCount());
     }
 
+    // Test 41: manage only the authenticated user's profile
+    @Test
+    void managesOwnUserSettings()
+            throws Exception {
+
+        HttpClient clientA =
+                login(EMAIL_A, PASSWORD_A);
+
+        HttpClient secondClientA =
+                login(EMAIL_A, PASSWORD_A);
+
+        HttpClient clientB =
+                login(EMAIL_B, PASSWORD_B);
+
+        AppUser originalA =
+                userRepository.findByEmail(EMAIL_A)
+                        .orElseThrow();
+
+        AppUser originalB =
+                userRepository.findByEmail(EMAIL_B)
+                        .orElseThrow();
+
+        // Verify account-specific storage information
+        Long fileId = uploadTestAttachment(
+                clientA,
+                accountA,
+                "SETTINGS_QUOTA_TEST.txt",
+                "Storage quota test");
+
+        try {
+
+            HttpResponse<String> settings =
+                    get(clientA, "/settings");
+
+            assertStatus(200, settings);
+
+            assertTrue(
+                    settings.body().contains(EMAIL_A));
+
+            assertFalse(
+                    settings.body().contains(EMAIL_B));
+
+            assertFalse(
+                    settings.body().contains(
+                        originalA.getPasswordHash()));
+
+            long usedBytes =
+                    attachmentUsage(accountA.userId());
+
+            assertTrue(
+                    settings.body().contains(
+                        "data-used-bytes=\""
+                        + usedBytes
+                        + "\""));
+
+            String newName =
+                    "SETTINGS_DISPLAY_NAME_A";
+
+            // Additional account fields must not be editable
+            assertStatus(
+                    302,
+                    post(
+                        clientA,
+                        "/settings/profile",
+                        Map.of(
+                            "displayName", "  " + newName + "  ",
+                            "userId", accountB.userId().toString(),
+                            "id", accountB.userId().toString(),
+                            "email", "forged@example.test",
+                            "role", "ADMIN",
+                            "passwordHash", "FORGED_HASH"),
+                        csrf(clientA, "/settings")));
+
+            AppUser updatedA =
+                    userRepository.findByEmail(EMAIL_A)
+                            .orElseThrow();
+
+            assertEquals(
+                    newName,
+                    updatedA.getDisplayName());
+
+            assertEquals(
+                    originalA.getEmail(),
+                    updatedA.getEmail());
+
+            assertEquals(
+                    originalA.getRole(),
+                    updatedA.getRole());
+
+            assertEquals(
+                    originalA.getPasswordHash(),
+                    updatedA.getPasswordHash());
+
+            assertFalse(
+                    userRepository.existsByEmail(
+                        "forged@example.test"));
+
+            AppUser unchangedB =
+                    userRepository.findByEmail(EMAIL_B)
+                            .orElseThrow();
+
+            assertEquals(
+                    originalB.getDisplayName(),
+                    unchangedB.getDisplayName());
+
+            assertEquals(
+                    originalB.getPasswordHash(),
+                    unchangedB.getPasswordHash());
+
+            // Consume the success message and verify the new name
+            settings = get(clientA, "/settings");
+
+            assertStatus(200, settings);
+
+            assertTrue(
+                    settings.body().contains(
+                        "表示名を更新しました。"));
+
+            assertTrue(
+                    settings.body().contains(newName));
+
+            // The existing session in another browser must refresh
+            assertPageIsolation(
+                    secondClientA,
+                    "/dashboard",
+                    newName,
+                    originalB.getDisplayName());
+
+            assertPageIsolation(
+                    clientB,
+                    "/dashboard",
+                    originalB.getDisplayName(),
+                    newName);
+
+            // Reject blank and oversized display names
+            for (String invalidName : List.of(
+                    "   ",
+                    "x".repeat(101))) {
+
+                assertStatus(
+                        302,
+                        post(
+                            clientA,
+                            "/settings/profile",
+                            Map.of(
+                                "displayName",
+                                invalidName),
+                            csrf(clientA, "/settings")));
+
+                assertStatus(
+                        200,
+                        get(clientA, "/settings"));
+
+                assertEquals(
+                        newName,
+                        userRepository
+                            .findByEmail(EMAIL_A)
+                            .orElseThrow()
+                            .getDisplayName());
+            }
+
+            // Display names must be escaped in HTML
+            String xssName =
+                    "<script>SETTINGS_XSS</script>";
+
+            assertStatus(
+                    302,
+                    post(
+                        clientA,
+                        "/settings/profile",
+                        Map.of("displayName", xssName),
+                        csrf(clientA, "/settings")));
+
+            HttpResponse<String> escapedPage =
+                    get(clientA, "/settings");
+
+            assertStatus(200, escapedPage);
+
+            assertTrue(
+                    escapedPage.body().contains(
+                        "&lt;script&gt;SETTINGS_XSS&lt;/script&gt;"));
+
+            assertFalse(
+                    escapedPage.body().contains(xssName));
+
+            // Profile writes must require a valid CSRF token
+            assertStatus(
+                    403,
+                    post(
+                        clientA,
+                        "/settings/profile",
+                        Map.of("displayName", "FORBIDDEN"),
+                        null));
+
+            assertStatus(
+                    403,
+                    post(
+                        clientA,
+                        "/settings/profile",
+                        Map.of("displayName", "FORBIDDEN"),
+                        "invalid-token"));
+
+            assertEquals(
+                    xssName,
+                    userRepository.findByEmail(EMAIL_A)
+                        .orElseThrow()
+                        .getDisplayName());
+
+            // Anonymous users cannot access settings
+            assertStatus(
+                    302,
+                    get(newClient(), "/settings"));
+
+        } finally {
+
+            // Restore shared fixture data for other integration tests
+            assertStatus(
+                    302,
+                    post(
+                        clientA,
+                        "/settings/profile",
+                        Map.of(
+                            "displayName",
+                            originalA.getDisplayName()),
+                        csrf(clientA, "/settings")));
+
+            assertStatus(
+                    200,
+                    get(clientA, "/settings"));
+
+            deleteTestAttachment(
+                    clientA,
+                    accountA,
+                    fileId);
+        }
+    }
+
+    // Test 42: reject invalid password changes without exposing secrets
+    @Test
+    void rejectsInvalidPasswordChanges()
+            throws Exception {
+
+        HttpClient client =
+                login(EMAIL_A, PASSWORD_A);
+
+        String originalHash =
+                userRepository.findByEmail(EMAIL_A)
+                    .orElseThrow()
+                    .getPasswordHash();
+
+        String foreignHash =
+                userRepository.findByEmail(EMAIL_B)
+                    .orElseThrow()
+                    .getPasswordHash();
+
+        String candidate =
+                "SyntheticNewPassword2026";
+
+        List<Map<String, String>> invalidForms =
+                List.of(
+
+                    // Wrong current password
+                    Map.of(
+                        "currentPassword", "WrongPassword123",
+                        "newPassword", candidate,
+                        "confirmPassword", candidate),
+
+                    // Confirmation mismatch
+                    Map.of(
+                        "currentPassword", PASSWORD_A,
+                        "newPassword", candidate,
+                        "confirmPassword", "MismatchPassword123"),
+
+                    // New password is too short
+                    Map.of(
+                        "currentPassword", PASSWORD_A,
+                        "newPassword", "short",
+                        "confirmPassword", "short"),
+
+                    // 25 Japanese characters occupy 75 UTF-8 bytes
+                    Map.of(
+                        "currentPassword", PASSWORD_A,
+                        "newPassword", "あ".repeat(25),
+                        "confirmPassword", "あ".repeat(25)),
+
+                    // Reusing the current password
+                    Map.of(
+                        "currentPassword", PASSWORD_A,
+                        "newPassword", PASSWORD_A,
+                        "confirmPassword", PASSWORD_A)
+                );
+
+        for (Map<String, String> fields : invalidForms) {
+
+            HttpResponse<String> response =
+                    post(
+                        client,
+                        "/settings/password",
+                        fields,
+                        csrf(client, "/settings"));
+
+            assertStatus(302, response);
+
+            assertTrue(
+                    response.headers()
+                        .firstValue("Location")
+                        .orElse("")
+                        .endsWith("/settings"));
+
+            HttpResponse<String> page =
+                    get(client, "/settings");
+
+            assertStatus(200, page);
+
+            assertFalse(
+                    page.body().contains(PASSWORD_A));
+
+            assertFalse(
+                    page.body().contains(candidate));
+
+            assertFalse(
+                    page.body().contains("WrongPassword123"));
+
+            assertFalse(
+                    page.body().contains("MismatchPassword123"));
+
+            assertFalse(
+                    page.body().contains("あ".repeat(25)));
+
+            assertEquals(
+                    originalHash,
+                    userRepository.findByEmail(EMAIL_A)
+                        .orElseThrow()
+                        .getPasswordHash());
+        }
+
+        Map<String, String> validFields =
+                Map.of(
+                    "currentPassword", PASSWORD_A,
+                    "newPassword", candidate,
+                    "confirmPassword", candidate);
+
+        // Even valid credentials must not bypass CSRF
+        assertStatus(
+                403,
+                post(
+                    client,
+                    "/settings/password",
+                    validFields,
+                    null));
+
+        assertStatus(
+                403,
+                post(
+                    client,
+                    "/settings/password",
+                    validFields,
+                    "invalid-token"));
+
+        assertEquals(
+                originalHash,
+                userRepository.findByEmail(EMAIL_A)
+                    .orElseThrow()
+                    .getPasswordHash());
+
+        assertEquals(
+                foreignHash,
+                userRepository.findByEmail(EMAIL_B)
+                    .orElseThrow()
+                    .getPasswordHash());
+
+        // Failed changes must not invalidate the existing session
+        assertStatus(
+                200,
+                get(client, "/dashboard"));
+    }
+
+    // Test 43: revoke outdated sessions after a password change
+    @Test
+    void changesPasswordAndInvalidatesOldSessions()
+            throws Exception {
+
+        String email =
+                "password-change@example.test";
+
+        String oldPassword =
+                "SyntheticOldPassword123";
+
+        String newPassword =
+                "SyntheticUpdatedPassword456";
+
+        AppUser temporaryAccount =
+                userRepository.saveAndFlush(
+                    new AppUser(
+                        email,
+                        passwordEncoder.encode(oldPassword),
+                        "Password Change Test"));
+
+        try {
+
+            HttpClient first =
+                    login(email, oldPassword);
+
+            HttpClient second =
+                    login(email, oldPassword);
+
+            HttpClient third =
+                    login(email, oldPassword);
+
+            String thirdToken =
+                    csrf(third, "/settings");
+
+            String oldHash =
+                    temporaryAccount.getPasswordHash();
+
+            String foreignHash =
+                    userRepository.findByEmail(EMAIL_B)
+                        .orElseThrow()
+                        .getPasswordHash();
+
+            HttpResponse<String> changed =
+                    post(
+                        first,
+                        "/settings/password",
+                        Map.of(
+                            "currentPassword", oldPassword,
+                            "newPassword", newPassword,
+                            "confirmPassword", newPassword,
+                            "userId", accountB.userId().toString()),
+                        csrf(first, "/settings"));
+
+            assertStatus(302, changed);
+
+            assertTrue(
+                    changed.headers()
+                        .firstValue("Location")
+                        .orElse("")
+                        .endsWith("/login?passwordChanged"));
+
+            AppUser updated =
+                    userRepository.findByEmail(email)
+                            .orElseThrow();
+
+            assertNotEquals(
+                    oldHash,
+                    updated.getPasswordHash());
+
+            assertNotEquals(
+                    newPassword,
+                    updated.getPasswordHash());
+
+            assertTrue(
+                    passwordEncoder.matches(
+                        newPassword,
+                        updated.getPasswordHash()));
+
+            assertFalse(
+                    passwordEncoder.matches(
+                        oldPassword,
+                        updated.getPasswordHash()));
+
+            assertEquals(
+                    foreignHash,
+                    userRepository.findByEmail(EMAIL_B)
+                        .orElseThrow()
+                        .getPasswordHash());
+
+            // The session used for changing the password is invalid
+            assertStatus(
+                    302,
+                    get(first, "/settings"));
+
+            // An existing session in another browser is also invalid
+            HttpResponse<String> expired =
+                    get(second, "/settings");
+
+            assertStatus(302, expired);
+
+            assertTrue(
+                    expired.headers()
+                        .firstValue("Location")
+                        .orElse("")
+                        .endsWith("/login?sessionExpired"));
+
+            // A stale session must not be able to change account data
+            HttpResponse<String> staleWrite =
+                    post(
+                        third,
+                        "/settings/profile",
+                        Map.of(
+                            "displayName",
+                            "STALE_SESSION_WRITE"),
+                        thirdToken);
+
+            assertStatus(302, staleWrite);
+
+            assertTrue(
+                    staleWrite.headers()
+                        .firstValue("Location")
+                        .orElse("")
+                        .endsWith("/login?sessionExpired"));
+
+            assertEquals(
+                    "Password Change Test",
+                    userRepository.findByEmail(email)
+                        .orElseThrow()
+                        .getDisplayName());
+
+            // The old password must no longer authenticate
+            HttpClient oldLoginClient =
+                    newClient();
+
+            HttpResponse<String> oldLogin =
+                    post(
+                        oldLoginClient,
+                        "/login",
+                        Map.of(
+                            "email", email,
+                            "password", oldPassword),
+                        csrf(oldLoginClient, "/login"));
+
+            assertStatus(302, oldLogin);
+
+            assertTrue(
+                    oldLogin.headers()
+                        .firstValue("Location")
+                        .orElse("")
+                        .endsWith("/login?error"));
+
+            // The new password must authenticate successfully
+            HttpClient newLoginClient =
+                    login(email, newPassword);
+
+            assertStatus(
+                    200,
+                    get(newLoginClient, "/settings"));
+
+            assertPageIsolation(
+                    newLoginClient,
+                    "/settings",
+                    email,
+                    EMAIL_B);
+
+        } finally {
+
+            // The temporary account has no owned business data
+            userRepository.deleteById(
+                    temporaryAccount.getId());
+        }
+    }
+
 }

@@ -79,4 +79,19 @@ public class AppUser {
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
+    
+    // Update the account's private display name
+    void changeDisplayName(String displayName) {
+
+        this.displayName =
+                java.util.Objects.requireNonNull(displayName);
+    }
+
+    // Replace the password with a newly encoded hash
+    void changePasswordHash(String passwordHash) {
+
+        this.passwordHash =
+                java.util.Objects.requireNonNull(passwordHash);
+    }
+
 }

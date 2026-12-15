@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>ユーザー設定 | Job Manager</title>
+
+    <link rel="stylesheet"
+          th:href="@{/css/app.css}">
+
+</head>
+
+<body>
+
+<div class="app-layout">
+
+    <!-- Shared sidebar -->
+    <aside th:replace="~{fragments/sidebar ::
+        sidebar('settings')}">
+    </aside>
+
+    <main class="workspace">
+
+        <div class="page-container settings-container">
+
+            <header class="page-header">
+
+                <h1>ユーザー設定</h1>
+
+                <p class="muted">
+                    アカウント情報やセキュリティを管理できます。
+                </p>
+
+            </header>
+
+            <div class="settings-grid">
+
+                <!-- Profile settings -->
+                <section class="panel settings-panel">
+
+                    <div class="settings-section-heading">
+
+                        <h2>プロフィール</h2>
+
+                        <p class="muted text-small">
+                            アカウントの基本情報を確認・変更できます。
+                        </p>
+
+                    </div>
+
+                    <p class="message"
+                       role="status"
+                       th:if="${profileSuccess}"
+                       th:text="${profileSuccess}">
+                    </p>
+
+                    <p class="error"
+                       role="alert"
+                       th:if="${profileError}"
+                       th:text="${profileError}">
+                    </p>
+
+                    <form method="post"
+                          th:action="@{/settings/profile}">
+
+                        <div class="field">
+
+                            <label for="displayName">
+                                表示名
+                            </label>
+
+                            <input type="text"
+                                   id="displayName"
+                                   name="displayName"
+                                   th:value="${settings.displayName}"
+                                   maxlength="100"
+                                   autocomplete="nickname"
+                                   required>
+
+                        </div>
+
+                        <div class="field">
+
+                            <label for="settingsEmail">
+                                メールアドレス
+                            </label>
+
+                            <input type="email"
+                                   id="settingsEmail"
+                                   class="settings-readonly"
+                                   th:value="${settings.email}"
+                                   readonly>
+
+                            <p class="muted text-small">
+                                メールアドレスは変更できません。
+                            </p>
+
+                        </div>
+
+                        <div class="settings-account-meta">
+
+                            <span class="muted text-small">
+                                登録日
+                            </span>
+
+                            <span class="text-small"
+                                  th:text="${#temporals.format(
+                                      settings.createdAt,
+                                      'yyyy/MM/dd')}">
+                            </span>
+
+                        </div>
+
+                        <div class="settings-actions">
+
+                            <button type="submit"
+                                    class="btn btn-primary">
+
+                                変更を保存
+
+                            </button>
+
+                        </div>
+
+                    </form>
+
+                </section>
+
+
+                <!-- Account security -->
+                <section class="panel settings-panel">
+
+                    <div class="settings-section-heading">
+
+                        <h2>セキュリティ</h2>
+
+                        <p class="muted text-small">
+                            アカウントのパスワードを変更できます。
+                        </p>
+
+                    </div>
+
+                    <p class="error"
+                       role="alert"
+                       th:if="${passwordError}"
+                       th:text="${passwordError}">
+                    </p>
+
+                    <form method="post"
+                          th:action="@{/settings/password}">
+
+                        <div class="field">
+
+                            <label for="currentPassword">
+                                現在のパスワード
+                            </label>
+
+                            <input type="password"
+                                   id="currentPassword"
+                                   name="currentPassword"
+                                   maxlength="72"
+                                   autocomplete="current-password"
+                                   required>
+
+                        </div>
+
+                        <div class="field">
+
+                            <label for="newPassword">
+                                新しいパスワード
+                            </label>
+
+                            <input type="password"
+                                   id="newPassword"
+                                   name="newPassword"
+                                   minlength="12"
+                                   maxlength="72"
+                                   autocomplete="new-password"
+                                   required>
+
+                            <p class="muted text-small">
+                                12文字以上、72バイト以内で入力してください。
+                            </p>
+
+                        </div>
+
+                        <div class="field">
+
+                            <label for="confirmPassword">
+                                新しいパスワード（確認）
+                            </label>
+
+                            <input type="password"
+                                   id="confirmPassword"
+                                   name="confirmPassword"
+                                   minlength="12"
+                                   maxlength="72"
+                                   autocomplete="new-password"
+                                   required>
+
+                        </div>
+
+                        <div class="settings-security-notice">
+
+                            <svg viewBox="0 0 24 24"
+                                 width="20"
+                                 height="20"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="1.7"
+                                 stroke-linecap="round"
+                                 stroke-linejoin="round"
+                                 aria-hidden="true">
+
+                                <circle cx="12" cy="12" r="9"/>
+
+                                <path d="M12 11v5M12 8h.01"/>
+
+                            </svg>
+
+                            <p>
+                                パスワードを変更すると、
+                                他の端末を含めてログインし直す必要があります。
+                            </p>
+
+                        </div>
+
+                        <div class="settings-actions">
+
+                            <button type="submit"
+                                    class="btn btn-primary">
+
+                                パスワードを変更
+
+                            </button>
+
+                        </div>
+
+                    </form>
+
+                </section>
+
+
+                <!-- Account-wide attachment storage -->
+                <section class="panel settings-panel">
+
+                    <div class="settings-section-heading">
+
+                        <h2>ストレージ</h2>
+
+                        <p class="muted text-small">
+                            アカウント全体のファイル保存容量です。
+                        </p>
+
+                    </div>
+
+                    <div class="settings-storage-summary">
+
+                        <span class="muted text-small">
+                            使用容量
+                        </span>
+
+                        <div class="settings-storage-value"
+                             id="settingsUsedBytes"
+                             th:attr="data-used-bytes=${settings.usedBytes}">
+
+                            <strong th:text="${#numbers.formatDecimal(
+                                settings.usedBytes / 1048576.0,
+                                1, 2)}">
+                                0.00
+                            </strong>
+
+                            <span class="muted"
+                                  th:text="${' / '
+                                    + #numbers.formatInteger(
+                                        settings.maxBytes / 1048576,
+                                        1)
+                                    + ' MB'}">
+                            </span>
+
+                        </div>
+
+                    </div>
+
+                    <progress class="attachment-quota-progress"
+                              aria-label="アカウントの使用容量"
+                              th:max="${settings.maxBytes}"
+                              th:value="${settings.usedBytes}">
+                    </progress>
+
+                    <p class="muted text-small settings-storage-remaining"
+                       th:text="${'残り '
+                           + #numbers.formatDecimal(
+                               settings.remainingBytes() / 1048576.0,
+                               1, 2)
+                           + ' MB'}">
+                    </p>
+
+                    <p class="muted text-small">
+                        ファイルは各応募の「ファイル」タブから
+                        管理できます。
+                    </p>
+
+                    <div class="settings-actions">
+
+                        <a class="btn btn-secondary"
+                           th:href="@{/applications}">
+
+                            応募管理へ
+
+                        </a>
+
+                    </div>
+
+                </section>
+
+            </div>
+
+        </div>
+
+    </main>
+
+</div>
+
+</body>
+</html>
