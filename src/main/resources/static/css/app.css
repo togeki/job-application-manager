@@ -4152,3 +4152,57 @@ a.calendar-day:hover {
         font-size: 21px;
     }
 }
+
+/* Account data export */
+
+.settings-export-list {
+    display: grid;
+    gap: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.settings-export-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+}
+
+.settings-export-item:last-child {
+    border-bottom: none;
+}
+
+.settings-export-item code {
+    color: var(--muted);
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+
+.settings-export-notice {
+    display: grid;
+    gap: 6px;
+    margin-top: 16px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: #f8fafc;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+@media (max-width: 640px) {
+
+    .settings-export-item {
+        padding: 9px 12px;
+    }
+
+    .settings-export-notice {
+        padding: 10px 12px;
+    }
+}

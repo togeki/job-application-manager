@@ -34,8 +34,6 @@ import com.togeki.jobmanager.todo.TodoService;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.text.Normalizer;
-import java.util.Locale;
 
 import com.togeki.jobmanager.todo.Todo;
 
@@ -119,41 +117,20 @@ public class ApplicationController {
         Map<String, String> statusOptions =
                 applicationStatusOptions();
 
-        // Normalize the selected status
         String currentStatus =
-                statusOptions.containsKey(status)
-                    ? status
-                    : "all";
+                ApplicationListFilter.normalizeStatus(status);
 
-        String searchKeyword = keyword.strip();
-
-        String normalizedKeyword =
-                normalizeSearch(searchKeyword);
+        String searchKeyword =
+                ApplicationListFilter.normalizeKeyword(keyword);
 
         List<Application> allApplications =
                 applicationService.findAll();
 
-        // Apply search and status filters
         List<Application> applications =
-                allApplications.stream()
-
-                    .filter(application ->
-                        "all".equals(currentStatus)
-                        || currentStatus.equals(
-                                application.getStatus()))
-
-                    .filter(application -> {
-
-                        String searchableText =
-                                application.getCompany().getName()
-                                + " "
-                                + application.getPositionName();
-
-                        return normalizeSearch(searchableText)
-                                .contains(normalizedKeyword);
-                    })
-
-                    .toList();
+                ApplicationListFilter.apply(
+                    allApplications,
+                    searchKeyword,
+                    currentStatus);
 
         // Calculate the next action for visible applications
         Map<Long, NextAction> nextActions =
@@ -220,15 +197,6 @@ public class ApplicationController {
 
         return "applications/list";
     }
-
-    // Normalize text for case-insensitive searching
-    private String normalizeSearch(String value) {
-
-        return Normalizer
-                .normalize(value, Normalizer.Form.NFKC)
-                .toLowerCase(Locale.ROOT);
-    }
-
 
     // Register a company and application in one operation
     @PostMapping("/register")
@@ -1453,19 +1421,11 @@ public class ApplicationController {
 
         return "applications/form";
     }
+
     // Shared application status options
     private Map<String, String> applicationStatusOptions() {
 
-        Map<String, String> statuses =
-                new LinkedHashMap<>();
-
-        statuses.put("CONSIDERING", "検討中");
-        statuses.put("APPLIED", "応募済み");
-        statuses.put("SCREENING", "選考中");
-        statuses.put("OFFER", "内定");
-        statuses.put("REJECTED", "不合格");
-        statuses.put("WITHDRAWN", "辞退");
-
-        return statuses;
+        return ApplicationListFilter.statusOptions();
     }
+
 }

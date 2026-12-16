@@ -42,12 +42,42 @@
 
                     </div>
 
-                    <button type="button"
-                            class="btn btn-primary"
-                            id="openRegistrationDialog"
-                            th:if="${totalCount > 0}">
-                        ＋ 新規登録
-                    </button>
+                    <div class="button-group"
+                         th:if="${totalCount > 0}">
+
+                        <a class="btn btn-secondary"
+                           th:href="@{/applications/export.csv(
+                               keyword=${keyword},
+                               status=${currentStatus})}">
+
+                            <svg viewBox="0 0 24 24"
+                                 width="16"
+                                 height="16"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="1.7"
+                                 stroke-linecap="round"
+                                 stroke-linejoin="round"
+                                 aria-hidden="true">
+
+                                <path d="M12 3v12M7 10l5 5 5-5"/>
+                                <path d="M4 16v5h16v-5"/>
+
+                            </svg>
+
+                            CSV出力
+
+                        </a>
+
+                        <button type="button"
+                                class="btn btn-primary"
+                                id="openRegistrationDialog">
+
+                            ＋ 新規登録
+
+                        </button>
+
+                    </div>
 
                 </div>
 

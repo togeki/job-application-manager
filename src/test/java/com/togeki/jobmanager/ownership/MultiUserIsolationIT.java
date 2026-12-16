@@ -81,6 +81,8 @@ import java.io.ByteArrayOutputStream;
 
 import javax.imageio.ImageIO;
 
+import java.util.zip.ZipInputStream;
+
 @SpringBootTest(
     classes = JobApplicationManagerApplication.class,
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -6778,6 +6780,644 @@ class MultiUserIsolationIT {
             // The temporary account has no owned business data
             userRepository.deleteById(
                     temporaryAccount.getId());
+        }
+    }
+
+    // Download an account export without converting binary data
+    private HttpResponse<byte[]> downloadExport(
+            HttpClient client,
+            String path)
+            throws Exception {
+
+        HttpRequest request =
+                HttpRequest.newBuilder(uri(path))
+                    .timeout(Duration.ofSeconds(30))
+                    .GET()
+                    .build();
+
+        return client.send(
+                request,
+                HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+
+    // Read generated CSV entries from the downloaded ZIP
+    private Map<String, String> readExportZip(byte[] content)
+            throws IOException {
+
+        Map<String, String> files =
+                new LinkedHashMap<>();
+
+        try (var zip =
+                new ZipInputStream(
+                    new ByteArrayInputStream(content),
+                    StandardCharsets.UTF_8)) {
+
+            java.util.zip.ZipEntry entry;
+
+            while ((entry = zip.getNextEntry()) != null) {
+
+                assertFalse(entry.isDirectory());
+
+                assertFalse(
+                        files.containsKey(entry.getName()),
+                        "Duplicate export entry.");
+
+                byte[] bytes = zip.readAllBytes();
+
+                String csv = new String(
+                        bytes,
+                        StandardCharsets.UTF_8);
+
+                assertTrue(
+                        csv.startsWith("\uFEFF"),
+                        "Missing UTF-8 BOM: "
+                            + entry.getName());
+
+                files.put(
+                        entry.getName(),
+                        csv);
+
+                zip.closeEntry();
+            }
+        }
+
+        return files;
+    }
+
+
+    private void assertExportHeaders(
+            HttpResponse<byte[]> response,
+            String contentType,
+            String extension) {
+
+        assertEquals(
+                200,
+                response.statusCode());
+
+        assertTrue(
+                response.headers()
+                    .firstValue("Content-Type")
+                    .orElse("")
+                    .startsWith(contentType));
+
+        String disposition =
+                response.headers()
+                    .firstValue("Content-Disposition")
+                    .orElse("");
+
+        assertTrue(
+                disposition.startsWith("attachment"));
+
+        assertTrue(
+                disposition.contains(extension));
+
+        assertTrue(
+                response.headers()
+                    .firstValue("Cache-Control")
+                    .orElse("")
+                    .contains("no-store"));
+
+        assertEquals(
+                "nosniff",
+                response.headers()
+                    .firstValue("X-Content-Type-Options")
+                    .orElse(""));
+    }
+
+    // Test 44: export only matching owned applications
+    @Test
+    void exportsFilteredApplicationCsv()
+            throws Exception {
+
+        HttpClient clientA =
+                login(EMAIL_A, PASSWORD_A);
+
+        HttpClient clientB =
+                login(EMAIL_B, PASSWORD_B);
+
+        AccountData screening = createFixture(
+                accountA.userId(),
+                "EXPORT_LIST_A_SCREENING");
+
+        AccountData offer = createFixture(
+                accountA.userId(),
+                "EXPORT_LIST_A_OFFER");
+
+        createFixture(
+                accountB.userId(),
+                "EXPORT_LIST_B");
+
+        jdbc.update("""
+                UPDATE applications
+                SET status = 'OFFER'
+                WHERE id = ?
+                """,
+                offer.appId());
+
+        var before = snapshot();
+
+        // Verify the unfiltered export
+        HttpResponse<byte[]> all =
+                downloadExport(
+                    clientA,
+                    "/applications/export.csv");
+
+        assertExportHeaders(
+                all,
+                "text/csv",
+                ".csv");
+
+        String csv = new String(
+                all.body(),
+                StandardCharsets.UTF_8);
+
+        assertTrue(
+                csv.startsWith(
+                    "\uFEFF\"企業名\",\"業種\""));
+
+        assertTrue(
+                csv.contains(
+                    "EXPORT_LIST_A_SCREENING-COMPANY"));
+
+        assertTrue(
+                csv.contains(
+                    "EXPORT_LIST_A_OFFER-COMPANY"));
+
+        assertFalse(
+                csv.contains("EXPORT_LIST_B"));
+
+        // Full-width text must use the same normalization as the page
+        String keyword =
+                "ＥＸＰＯＲＴ＿ＬＩＳＴ＿Ａ";
+
+        String query =
+                "?keyword=" + encode(keyword)
+                + "&status=SCREENING";
+
+        HttpResponse<String> page =
+                get(clientA, "/applications" + query);
+
+        assertStatus(200, page);
+
+        HttpResponse<byte[]> filtered =
+                downloadExport(
+                    clientA,
+                    "/applications/export.csv"
+                        + query
+                        + "&userId="
+                        + accountB.userId());
+
+        assertExportHeaders(
+                filtered,
+                "text/csv",
+                ".csv");
+
+        String filteredCsv = new String(
+                filtered.body(),
+                StandardCharsets.UTF_8);
+
+        assertTrue(
+                filteredCsv.contains(
+                    "EXPORT_LIST_A_SCREENING-COMPANY"));
+
+        assertTrue(
+                filteredCsv.contains(
+                    "\"選考中\""));
+
+        assertTrue(
+                filteredCsv.contains(
+                    "EXPORT_LIST_A_SCREENING-STAGE"));
+
+        assertTrue(
+                filteredCsv.contains(
+                    "EXPORT_LIST_A_SCREENING-SCHEDULE"));
+
+        assertFalse(
+                filteredCsv.contains(
+                    "EXPORT_LIST_A_OFFER-COMPANY"));
+
+        assertFalse(
+                filteredCsv.contains(
+                    "EXPORT_LIST_B"));
+
+        // The fixture has one matching application plus the header
+        assertEquals(
+                2L,
+                filteredCsv.lines().count());
+
+        // An unmatched search returns a header-only CSV
+        HttpResponse<byte[]> empty =
+                downloadExport(
+                    clientA,
+                    "/applications/export.csv"
+                        + "?keyword=NO_MATCH_EXPORT_44");
+
+        assertExportHeaders(
+                empty,
+                "text/csv",
+                ".csv");
+
+        String emptyCsv = new String(
+                empty.body(),
+                StandardCharsets.UTF_8);
+
+        assertEquals(
+                1L,
+                emptyCsv.lines().count());
+
+        // User B must receive only B's records
+        HttpResponse<byte[]> foreign =
+                downloadExport(
+                    clientB,
+                    "/applications/export.csv");
+
+        assertExportHeaders(
+                foreign,
+                "text/csv",
+                ".csv");
+
+        String foreignCsv = new String(
+                foreign.body(),
+                StandardCharsets.UTF_8);
+
+        assertTrue(
+                foreignCsv.contains(
+                    "EXPORT_LIST_B-COMPANY"));
+
+        assertFalse(
+                foreignCsv.contains(
+                    "EXPORT_LIST_A_SCREENING"));
+
+        assertEquals(before, snapshot());
+    }
+
+    // Test 45: export all private business records without leaking secrets
+    @Test
+    void exportsPrivateAccountZip()
+            throws Exception {
+
+        HttpClient clientA =
+                login(EMAIL_A, PASSWORD_A);
+
+        HttpClient clientB =
+                login(EMAIL_B, PASSWORD_B);
+
+        AccountData dataA = createFixture(
+                accountA.userId(),
+                "EXPORT_ZIP_A");
+
+        AccountData dataB = createFixture(
+                accountB.userId(),
+                "EXPORT_ZIP_B");
+
+        // Include an owned company without any application
+        jdbc.update("""
+                INSERT INTO companies (user_id, name)
+                VALUES (?, ?)
+                """,
+                accountA.userId(),
+                "EXPORT_ZIP_A_UNAPPLIED");
+
+        // Create private experiences with questions and answers
+        createPrivateExperience(
+                clientA,
+                dataA,
+                "EXPORT_ZIP_A_EXPERIENCE");
+
+        assertStatus(
+                200,
+                get(clientA, applicationPath(dataA)));
+
+        createPrivateExperience(
+                clientB,
+                dataB,
+                "EXPORT_ZIP_B_EXPERIENCE");
+
+        assertStatus(
+                200,
+                get(clientB, applicationPath(dataB)));
+
+        // Include CSV escaping and formula protection cases
+        String noteContent =
+                "=1+1, \"EXPORT_ZIP_A_NOTE_CONTENT\"\n二行目";
+
+        Long noteA = createPrivateNote(
+                clientA,
+                dataA,
+                "EXPORT_ZIP_A_NOTE",
+                noteContent);
+
+        Long noteB = createPrivateNote(
+                clientB,
+                dataB,
+                "EXPORT_ZIP_B_NOTE",
+                "EXPORT_ZIP_B_PRIVATE_NOTE_CONTENT");
+
+        Long fileA = uploadTestAttachment(
+                clientA,
+                dataA,
+                "EXPORT_ZIP_A_FILE.txt",
+                "ACTUAL_BINARY_CONTENT_A");
+
+        Long fileB = uploadTestAttachment(
+                clientB,
+                dataB,
+                "EXPORT_ZIP_B_FILE.txt",
+                "ACTUAL_BINARY_CONTENT_B");
+
+        try {
+
+            changeAttachmentLink(
+                    clientA, dataA,
+                    fileA, noteA, "link");
+
+            changeAttachmentLink(
+                    clientB, dataB,
+                    fileB, noteB, "link");
+
+            Path storedA =
+                    storedAttachmentPath(fileA);
+
+            Path storedB =
+                    storedAttachmentPath(fileB);
+
+            String hashA =
+                    userRepository.findByEmail(EMAIL_A)
+                        .orElseThrow()
+                        .getPasswordHash();
+
+            String hashB =
+                    userRepository.findByEmail(EMAIL_B)
+                        .orElseThrow()
+                        .getPasswordHash();
+
+            var before = snapshot();
+
+            long objectsBefore =
+                    storedObjectCount();
+
+            // Ignore any client-supplied user ID
+            HttpResponse<byte[]> responseA =
+                    downloadExport(
+                        clientA,
+                        "/settings/export.zip?userId="
+                            + accountB.userId());
+
+            assertExportHeaders(
+                    responseA,
+                    "application/zip",
+                    ".zip");
+
+            Map<String, String> zipA =
+                    readExportZip(responseA.body());
+
+            Map<String, String> expectedMarkers =
+                    Map.of(
+                        "companies.csv",
+                        "EXPORT_ZIP_A-COMPANY",
+
+                        "applications.csv",
+                        "EXPORT_ZIP_A-POSITION",
+
+                        "selection_stages.csv",
+                        "EXPORT_ZIP_A-STAGE",
+
+                        "schedules.csv",
+                        "EXPORT_ZIP_A-SCHEDULE",
+
+                        "todos.csv",
+                        "EXPORT_ZIP_A-TODO",
+
+                        "experiences.csv",
+                        "EXPORT_ZIP_A_EXPERIENCE-TITLE",
+
+                        "experience_questions.csv",
+                        "EXPORT_ZIP_A_EXPERIENCE-QUESTION",
+
+                        "notes.csv",
+                        "EXPORT_ZIP_A_NOTE",
+
+                        "attachments.csv",
+                        "EXPORT_ZIP_A_FILE.txt");
+
+            // Exactly nine whitelisted CSV entries
+            assertEquals(
+                    expectedMarkers.keySet(),
+                    zipA.keySet());
+
+            for (var entry : expectedMarkers.entrySet()) {
+
+                assertTrue(
+                        zipA.get(entry.getKey())
+                            .contains(entry.getValue()),
+                        "Expected record missing: "
+                            + entry.getKey());
+            }
+
+            assertTrue(
+                    zipA.get("companies.csv")
+                        .contains(
+                            "EXPORT_ZIP_A_UNAPPLIED"));
+
+            assertTrue(
+                    zipA.get("experience_questions.csv")
+                        .contains(
+                            "EXPORT_ZIP_A_EXPERIENCE-ANSWER"));
+
+            assertTrue(
+                    zipA.get("experiences.csv")
+                        .contains(
+                            "EXPORT_ZIP_A_EXPERIENCE-REFLECTION"));
+
+            // Preserve multiline notes with escaped quotation marks
+            assertTrue(
+                    zipA.get("notes.csv").contains(
+                        "\"'=1+1, "
+                        + "\"\"EXPORT_ZIP_A_NOTE_CONTENT\"\""
+                        + "\n二行目\""));
+
+            String attachmentCsv =
+                    zipA.get("attachments.csv");
+
+            assertTrue(
+                    attachmentCsv.contains(
+                        "\"" + fileA + "\","
+                        + "\"" + dataA.appId() + "\","
+                        + "\"" + noteA + "\","
+                        + "\"EXPORT_ZIP_A_FILE.txt\""));
+
+            // Verify that all CSV entries exclude foreign data and secrets
+            for (String csv : zipA.values()) {
+
+                assertFalse(csv.contains("EXPORT_ZIP_B"));
+
+                assertFalse(csv.contains(hashA));
+                assertFalse(csv.contains(hashB));
+
+                assertFalse(
+                        csv.contains(
+                            storedA.getFileName().toString()));
+
+                assertFalse(
+                        csv.contains(
+                            storedB.getFileName().toString()));
+
+                assertFalse(
+                        csv.contains("ACTUAL_BINARY_CONTENT_A"));
+
+                assertFalse(
+                        csv.contains("ACTUAL_BINARY_CONTENT_B"));
+            }
+
+            // User B must receive an independent archive
+            HttpResponse<byte[]> responseB =
+                    downloadExport(
+                        clientB,
+                        "/settings/export.zip");
+
+            assertExportHeaders(
+                    responseB,
+                    "application/zip",
+                    ".zip");
+
+            Map<String, String> zipB =
+                    readExportZip(responseB.body());
+
+            assertEquals(
+                    zipA.keySet(),
+                    zipB.keySet());
+
+            for (String csv : zipB.values()) {
+
+                assertTrue(csv.contains("EXPORT_ZIP_B"));
+
+                assertFalse(csv.contains("EXPORT_ZIP_A"));
+            }
+
+            assertTrue(
+                    zipB.get("experience_questions.csv")
+                        .contains(
+                            "EXPORT_ZIP_B_EXPERIENCE-ANSWER"));
+
+            // Export operations must not change data or storage
+            assertEquals(before, snapshot());
+
+            assertEquals(
+                    objectsBefore,
+                    storedObjectCount());
+
+            assertEquals(
+                    "ACTUAL_BINARY_CONTENT_A",
+                    Files.readString(storedA));
+
+            assertEquals(
+                    "ACTUAL_BINARY_CONTENT_B",
+                    Files.readString(storedB));
+
+        } finally {
+
+            deleteTestAttachment(
+                    clientA, dataA, fileA);
+
+            deleteTestAttachment(
+                    clientB, dataB, fileB);
+        }
+    }
+
+    // Test 46: protect export endpoints and support empty accounts
+    @Test
+    void protectsExportsAndSupportsEmptyAccounts()
+            throws Exception {
+
+        HttpClient anonymous =
+                newClient();
+
+        assertEquals(
+                302,
+                downloadExport(
+                    anonymous,
+                    "/applications/export.csv")
+                    .statusCode());
+
+        assertEquals(
+                302,
+                downloadExport(
+                    anonymous,
+                    "/settings/export.zip")
+                    .statusCode());
+
+        String email =
+                "empty-export@example.test";
+
+        String password =
+                "SyntheticExportPassword123";
+
+        AppUser emptyAccount =
+                userRepository.saveAndFlush(
+                    new AppUser(
+                        email,
+                        passwordEncoder.encode(password),
+                        "Empty Export Test"));
+
+        try {
+
+            HttpClient client =
+                    login(email, password);
+
+            HttpResponse<byte[]> csvResponse =
+                    downloadExport(
+                        client,
+                        "/applications/export.csv?userId="
+                            + accountA.userId());
+
+            assertExportHeaders(
+                    csvResponse,
+                    "text/csv",
+                    ".csv");
+
+            String csv = new String(
+                    csvResponse.body(),
+                    StandardCharsets.UTF_8);
+
+            assertEquals(
+                    1L,
+                    csv.lines().count());
+
+            HttpResponse<byte[]> zipResponse =
+                    downloadExport(
+                        client,
+                        "/settings/export.zip?userId="
+                            + accountA.userId());
+
+            assertExportHeaders(
+                    zipResponse,
+                    "application/zip",
+                    ".zip");
+
+            Map<String, String> files =
+                    readExportZip(zipResponse.body());
+
+            assertEquals(9, files.size());
+
+            // Every file must contain headers but no business rows
+            for (String entry : files.values()) {
+
+                assertEquals(
+                        1L,
+                        entry.lines().count());
+
+                assertFalse(
+                        entry.contains(accountA.marker()));
+
+                assertFalse(
+                        entry.contains(accountB.marker()));
+            }
+
+        } finally {
+
+            userRepository.deleteById(
+                    emptyAccount.getId());
         }
     }
 

@@ -318,6 +318,119 @@
 
                 </section>
 
+                <!-- Private business data export -->
+                <section class="panel settings-panel">
+
+                    <div class="settings-section-heading">
+
+                        <h2>データエクスポート</h2>
+
+                        <p class="muted text-small">
+                            自分の就職活動データをCSV形式で保存できます。
+                        </p>
+
+                    </div>
+
+                    <div class="settings-export-list">
+
+                        <div class="settings-export-item">
+                            <span>企業情報</span>
+                            <code>companies.csv</code>
+                        </div>
+
+                        <div class="settings-export-item">
+                            <span>応募情報</span>
+                            <code>applications.csv</code>
+                        </div>
+
+                        <div class="settings-export-item">
+                            <span>選考ステップ</span>
+                            <code>selection_stages.csv</code>
+                        </div>
+
+                        <div class="settings-export-item">
+                            <span>スケジュール</span>
+                            <code>schedules.csv</code>
+                        </div>
+
+                        <div class="settings-export-item">
+                            <span>タスク</span>
+                            <code>todos.csv</code>
+                        </div>
+
+                        <div class="settings-export-item">
+                            <span>選考体験</span>
+                            <code>experiences.csv</code>
+                        </div>
+
+                        <div class="settings-export-item">
+                            <span>面接質問・回答</span>
+                            <code>experience_questions.csv</code>
+                        </div>
+
+                        <div class="settings-export-item">
+                            <span>ノート</span>
+                            <code>notes.csv</code>
+                        </div>
+
+                        <div class="settings-export-item">
+                            <span>添付ファイル情報</span>
+                            <code>attachments.csv</code>
+                        </div>
+
+                    </div>
+
+                    <div class="settings-export-notice">
+
+                        <p>
+                            CSVファイルをまとめたZIPファイルが
+                            ダウンロードされます。
+                        </p>
+
+                        <p>
+                            個人的なノート、面接の回答、会議URLなども
+                            含まれるため、保存先や取り扱いにご注意ください。
+                        </p>
+
+                        <p>
+                            添付ファイル本体、パスワード情報、
+                            他のユーザーのデータは含まれません。
+                        </p>
+
+                        <p>
+                            このエクスポートは完全なバックアップではありません。
+                        </p>
+
+                    </div>
+
+                    <div class="settings-actions">
+
+                        <a class="btn btn-primary"
+                           th:href="@{/settings/export.zip}">
+
+                            <svg viewBox="0 0 24 24"
+                                 width="16"
+                                 height="16"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="1.7"
+                                 stroke-linecap="round"
+                                 stroke-linejoin="round"
+                                 aria-hidden="true">
+
+                                <path d="M12 3v12M7 10l5 5 5-5"/>
+                                <path d="M4 16v5h16v-5"/>
+
+                            </svg>
+
+                            データを一括エクスポート
+
+                        </a>
+
+                    </div>
+
+                </section>
+
             </div>
 
         </div>
