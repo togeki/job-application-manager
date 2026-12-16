@@ -18,6 +18,7 @@
 | 旧バージョン | 3307 | jobmanager | job-application-manager |
 | 開発環境 | 3308 | jobmanager | jobmanager-multi-user |
 | 統合テスト | 3309 | jobmanager_security_test | jobmanager-security-test |
+| 移行検証 | 3310 | jobmanager_migration_test | jobmanager-migration-rehearsal |
 
 ### 重要な注意事項
 
@@ -108,7 +109,7 @@ docker compose -f compose.multi-user.yaml -p jobmanager-multi-user stop
 プロジェクトのルートディレクトリで実行します。
 
 ```bash
-java -jar target/job-application-manager-0.0.1-SNAPSHOT.jar
+java -jar target/job-application-manager-1.0.0.jar
 ```
 
 ルートディレクトリで起動する理由は、
@@ -435,3 +436,68 @@ mainブランチへの統合は、
   アカウント削除機能は未実装である。
 - インターネット公開用の追加セキュリティ対策は別途必要である。
 - AI機能は基礎バージョンの検証完了後に追加する。
+
+## 13. 旧バージョンからの移行検証
+
+### 13.1 検証環境
+
+| 項目 | 設定 |
+| --- | --- |
+| MySQLポート | 3310 |
+| DB名 | jobmanager_migration_test |
+| Composeプロジェクト | jobmanager-migration-rehearsal |
+| Spring Profile | migration |
+| Webポート | 8081 |
+
+### 13.2 移行手順
+
+1. 旧V2データベースのバックアップを取得する。
+2. 独立した移行検証用DBにバックアップを復元する。
+3. FlywayでV4までマイグレーションする。
+4. BCryptで保護された移行用ユーザーを作成する。
+5. FlywayでV5からV7までマイグレーションする。
+6. 既存データの件数、フィールド値、関連情報を比較する。
+7. データ所有権とFlyway履歴を検証する。
+8. migrationプロファイルで起動し、画面上で確認する。
+
+### 13.3 検証用ファイル
+
+- compose.migration.yaml
+- application-migration.properties
+- LegacyMigrationIT.java
+
+移行検証用DBを準備し、必要な環境変数を設定した上で、
+以下のコマンドを実行する。
+
+```bash
+JOBMANAGER_LEGACY_MIGRATION_TEST=true ./mvnw -Dtest=LegacyMigrationIT test
+```
+
+移行完了後のアプリケーション起動：
+
+```bash
+./mvnw spring-boot:run -Dspring-boot.run.profiles=migration
+```
+
+アクセス先：
+
+http://127.0.0.1:8081
+
+### 13.4 検証結果
+
+2026年12月16日、旧V2データベースのコピーを使用して、
+V7への移行検証を実施した。
+
+以下の項目を確認した。
+
+- Flywayマイグレーションの正常終了
+- 既存7業務テーブルのデータ保持
+- 企業情報と応募情報のユーザー所有権の設定
+- 移行後のログインおよび主要画面の動作
+- 新規ユーザーと移行ユーザー間のデータ分離
+
+旧データベースおよび通常の開発用データベースは、
+移行検証の対象として直接更新していない。
+
+なお、本検証は旧データベースの移行可能性を確認するものであり、
+本番環境への移行や異なるDB間のデータ統合を行うものではない。

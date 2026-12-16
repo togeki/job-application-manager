@@ -1,4 +1,5 @@
 # Job Application Manager
+**Version 1.0.0**
 
 日本での就職活動を一元管理するWebアプリケーションです。
 
@@ -100,10 +101,12 @@ job-application-manager/
 │   │       ├── static/
 │   │       ├── templates/
 │   │       ├── application.properties
+│   │       ├── application-migration.properties
 │   │       └── application-dev.properties
 │   └── test/
 ├── .env.example
 ├── compose.yaml
+├── compose.migration.yaml
 ├── compose.multi-user.yaml
 ├── compose.security-test.yaml
 ├── mvnw
@@ -177,6 +180,7 @@ http://127.0.0.1:8080
 | 旧バージョン | 3307 | job-application-manager |
 | 開発環境 | 3308 | jobmanager-multi-user |
 | 統合テスト | 3309 | jobmanager-security-test |
+| 移行検証 | 3310 | jobmanager_migration_test |
 
 各環境は独立したDockerボリュームを使用します。
 
