@@ -41,3 +41,12 @@ build/
 ### Python maintenance scripts ###
 __pycache__/
 *.pyc
+
+### Local environment overrides ###
+.env.*
+!.env.example
+
+### Private generated data ###
+/backups/
+/exports/
+/jobmanager-storage/
